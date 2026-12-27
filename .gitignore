@@ -1,0 +1,16 @@
+*.pdf
+*.musicxml
+*.mxl
+*.xml
+*.abc
+*.mid
+*.zip
+*.png
+*.jpg
+*.webp
+Combined-*.json
+summary.json
+Results/
+.env*
+node_modules/
+.DS_Store
