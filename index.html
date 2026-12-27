@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#142d38"><title>Piano Adventures · Studio</title>
+<link rel="stylesheet" href="style.css"></head><body>
+<header><div class="wrap top"><div class="brand"><svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#edbf7a"/><path stroke="#132b37" stroke-width="2" d="M7 7v18m6-18v18m6-18v18m6-18v18"/><path stroke="#132b37" stroke-width="5" d="M13 7v10m6-10v10"/></svg>Piano Adventures</div>
+<nav><button id="studio">Studio</button><button id="review">Review <span id="flags"></span></button><button id="library">Library</button></nav>
+<button id="import">＋ Import score</button></div></header>
+<main class="wrap">
+<section id="work">
+<div class="heading"><div><small id="kicker"></small><h1 id="title"></h1><div id="subtitle"></div></div>
+<div class="row"><button id="pdf" hidden>Original PDF ↗</button><button id="download">↓ MusicXML</button></div></div>
+<div id="notice" hidden></div>
+<section id="practice">
+<div class="controls card row">
+<button id="play" class="primary">▶ Start</button><button id="reset" title="Return to first selected bar" aria-label="Restart selection">↺</button>
+<select id="mode" aria-label="Practice mode"><option value="wait">Wait for notes</option><option value="along">Play along</option><option value="listen">Listen</option></select>
+<select id="hand" aria-label="Hand"><option value="both">Both hands</option><option value="rh">Right hand</option><option value="lh">Left hand</option></select>
+<label>Tempo <input id="bpm" type="number" min="30" max="220" value="72"> bpm</label>
+<label>Bars <input type="number" min="1" id="lo" value="1"> – <input type="number" id="hi" min="1" aria-label="Last bar"></label>
+<label><input id="loop" type="checkbox"> Loop</label><label><input id="metro" type="checkbox"> Click</label>
+</div>
+<div class="card sheet">
+<div class="strip row"><strong id="bar"></strong><span class="r">● Right</span><span class="l">● Left</span><span id="scoreinfo"></span><label><input type="checkbox" id="labels"> Note names</label></div>
+<div id="stage"><div id="paper"><svg id="score"></svg><div id="cursor"></div></div></div>
+<div class="row strip"><span id="prompt"></span><b id="stats"></b></div>
+</div>
+<div class="keys"><div class="row"><small>88 KEYS</small><span id="device">Tap a key or connect a piano</span><button id="midi">Connect MIDI</button></div><div id="scroll"><div id="keyboard"></div></div></div>
+</section>
+<section id="verify" hidden>
+<div class="row controls card"><button id="prev">←</button><label>Bar <input type="number" id="inspect" min="1"></label><button id="next">→</button><button id="undo">Undo edit</button><button id="redo">Redo</button><button id="approve" class="primary">Mark reviewed</button></div>
+<div class="cols"><aside class="card" id="queue"></aside><div><div id="compare" class="card"></div><div id="source"></div></div></div>
+</section></section>
+<section id="shelf" hidden><div class="heading"><div><small>LOCAL COLLECTION</small><h1>Music library</h1>Stored in this browser. Export edits before clearing site data.</div></div><div id="books"></div></section>
+</main>
+<dialog id="modal"><form id="form"><small>ADD TO LIBRARY</small><h2>Import a score</h2>
+<p>Select the files for one piece together. Include the original PDF to check the printed music while reviewing.</p>
+<label class="drop">MusicXML or MXL · optional second scan, JSON and PDF<input id="files" type="file" multiple required accept=".musicxml,.xml,.mxl,.pdf,.json"></label>
+<p id="picked">HOMR is the primary scan when both engines are present.</p><p role="alert" id="error"></p>
+<div class="row"><button type="button" id="cancel">Cancel</button><button class="primary" id="submit">Import locally</button></div></form></dialog>
+<div id="toast" role="status" hidden></div><script type="module" src="app.js"></script></body></html>

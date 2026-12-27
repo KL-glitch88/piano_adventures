@@ -1,0 +1,135 @@
+import {parsePitch,parseTimeSignature,midiToPitch} from './music-utils.js'
+const text=(el,key)=>el.querySelector(key)?.textContent.trim()
+const close=(a,b)=>Math.abs(a-b)<.001
+export const hands=['rh','lh']
+export const lengthOf=s=>parseTimeSignature(s).beatsPerMeasure
+export function readScore(xml){
+ const doc=new DOMParser().parseFromString(xml,'application/xml')
+ if(doc.querySelector('parsererror')||doc.documentElement.localName!=='score-partwise') throw Error('Choose a valid partwise MusicXML score.')
+ const parts=[...doc.querySelectorAll('score-partwise > part')]
+ if(parts.length!==1)throw Error('This edition needs one piano part with one or two staves.')
+ const title=text(doc,'work-title')||text(doc,'movement-title')||'Untitled score'
+ const bpm=Number(doc.querySelector('sound[tempo]')?.getAttribute('tempo')||text(doc,'per-minute'))||null
+ const meters=[...doc.querySelectorAll('attributes > time')].map(t=>text(t,'beats')+'/'+text(t,'beat-type'))
+ const timeSignature=meters[0]||'4/4'
+ if(!/^\d+\/[1-9]\d*$/.test(timeSignature)||!lengthOf(timeSignature)||meters.some(m=>m!==timeSignature))throw Error('Only a single, regular time signature is supported.')
+ const size=lengthOf(timeSignature), measures=[],issues=[], ties=new Map(), attacks=[]
+ let div=1,page=1
+ const bass=!Array.from(doc.querySelectorAll('staff')).some(n=>n.textContent.trim()==='2') && text(doc,'clef > sign')==='F'
+ if(!meters.length)issues.push({i:0,msg:'No meter found. Check the assumed 4/4.'})
+ for(const bar of parts[0].querySelectorAll(':scope > measure')){
+  const i=measures.length
+  if(i&&bar.querySelector('print[new-page="yes"]'))page++
+  const m={rh:[],lh:[],page,bar};measures.push(m)
+  let pos=0,last=0
+  for(const n of bar.children){
+   const tag=n.localName
+   if(tag==='attributes'){
+    div=Number(text(n,'divisions')||div)
+    if(!(div>0))throw Error('Invalid beat divisions')
+    continue
+   }
+   const duration=Number(text(n,'duration')||0)/div
+   if(tag==='backup'){pos-=duration;continue}
+   if(tag==='forward'){pos+=duration;continue}
+   if(tag!=='note'||n.querySelector('grace'))continue
+   const beat=n.querySelector('chord')?last:pos
+   if(!n.querySelector('chord')){last=pos;pos+=duration}
+   const hand=bass||text(n,'staff')==='2'?'lh':'rh',rest=!!n.querySelector('rest')
+   const alt=Number(text(n,'alter')||0)
+   if(![0,1,-1].includes(alt))throw Error('Unsupported accidental in bar '+(i+1))
+   const pitch=rest?null:parsePitch(text(n,'step')+(alt===1?'#':alt===-1?'b':'')+text(n,'octave'))
+   if(!rest&&(!pitch||pitch.midi<21||pitch.midi>108))throw Error('Invalid piano pitch in bar '+(i+1))
+   if(!Number.isFinite(duration)||duration<=0)throw Error('Invalid duration in bar '+(i+1))
+   const ev={beat,duration,rest,pitches:rest?[]:[pitch.name],node:n,div,hand,i,id:'m'+i+'_'+hand+'_'+m[hand].length}
+   m[hand].push(ev)
+   if(rest)continue
+   const key=hand+'-'+(text(n,'voice')||1)+'-'+pitch.midi
+   const start=i*size+beat, prev=ties.get(key)
+   ev.stop=!!n.querySelector('tie[type="stop"],tied[type="stop"]')
+   ev.start=!!n.querySelector('tie[type="start"],tied[type="start"]')
+   let a
+   if(ev.stop&&prev&&close(prev.at+prev.len,start)){
+    a=prev;a.len+=duration;a.ids.push(ev.id)
+   }else{
+    if(ev.stop)issues.push({i,msg:'Unmatched tie on '+pitch.name})
+    a={at:start,len:duration,midi:pitch.midi,hand,ids:[ev.id]};attacks.push(a)
+   }
+   if(ev.start)ties.set(key,a);else ties.delete(key)
+  }
+  for(const h of hands){
+   if(!m[h].length)continue
+   const end=Math.max(...m[h].map(n=>n.beat+n.duration))
+   if(!close(end,size)||m[h].some(e=>e.beat<-.001))issues.push({i,msg:(h==='rh'?'Right':'Left')+' spans '+Number(end.toFixed(3))+' of '+size+' beats'})
+  }
+ }
+ if(!attacks.length)throw Error('This score has no playable notes.')
+ for(const tie of ties.values())issues.push({i:Math.floor(tie.at/size),msg:'Tie continues beyond available music'})
+ return {title,composer:text(doc,'creator[type="composer"]')||'',timeSignature,size,bpm,measures,attacks,issues,doc}
+}
+
+const sig=(m,h)=>m[h].map(e=>[e.beat.toFixed(4),e.duration.toFixed(4),...e.pitches,!!e.start,!!e.stop].join('/')).sort().join(',')
+export function compare(a,b){
+ const list=a.issues.map(e=>({...e,source:'Primary'}))
+ if(b){
+  if(a.timeSignature!==b.timeSignature)list.push({i:0,msg:'Meter differs · '+a.timeSignature+' vs '+b.timeSignature})
+  if(a.measures.length!==b.measures.length)list.push({i:0,msg:'Bar counts differ. Check alignment before comparing.'})
+  a.measures.forEach((m,i)=>{
+   const other=b.measures[i]
+   if(!other){list.push({i,msg:'Missing from second scan'});return}
+   for(const h of hands)if(sig(m,h)!==sig(other,h)){
+    const pitches=bar=>bar[h].flatMap(e=>e.pitches).join(',')
+    const kind=pitches(m)===pitches(other)?'rhythm or tie':'pitch'
+    list.push({i,msg:(h==='rh'?'Right':'Left')+' · '+kind,hand:h,kind})
+   }
+  })
+ }
+ return list
+}
+export function range(score,lo,hi,hand){
+ const start=lo*score.size,end=hi*score.size
+ return score.attacks.filter(a=>(hand==='both'||hand===a.hand)&&a.at<end&&a.at+a.len>start+.0001)
+ .map(a=>({...a,at:Math.max(start,a.at),len:Math.min(end,a.at+a.len)-Math.max(start,a.at)}))
+ .sort((a,b)=>a.at-b.at)
+}
+export class Take{
+ constructor(notes){this.notes=notes.map(n=>({...n}));this.wrong=0}
+ pending(){return this.notes.find(n=>!n.hit)}
+ press(midi,beat,window){
+  const n=this.notes.filter(n=>!n.hit&&n.midi===midi&&Math.abs(n.at-beat)<=window)
+   .sort((x,y)=>Math.abs(x.at-beat)-Math.abs(y.at-beat))[0]
+  if(!n){this.wrong++;return}
+  n.hit=true;n.delta=beat-n.at;return n
+ }
+ stats(){
+  const hits=this.notes.filter(n=>n.hit).length,total=this.notes.length
+  return {hits,total,extra:this.wrong,percent:Math.round(100*hits/Math.max(1,total+this.wrong))}
+ }
+}
+export function editPitch(e,value){
+ const p=parsePitch(value)
+ if(!p||p.midi<21||p.midi>108)throw Error('Enter a pitch between A0 and C8, such as F#4.')
+ const n=e.node
+ if(e.rest||e.start||e.stop)throw Error('Edit rests and tied chains in your notation editor, then reimport.')
+ const pitch=n.querySelector('pitch')
+ pitch.querySelector('step').textContent=p.letter
+ pitch.querySelector('octave').textContent=p.octave
+ pitch.querySelector('alter')?.remove()
+ if(p.acc){
+  const alter=n.ownerDocument.createElement('alter');alter.textContent=p.acc==='#'?1:-1
+  pitch.querySelector('step').after(alter)
+ }
+ n.querySelector('accidental')?.remove()
+}
+export function exercise(){
+ const bars=Array.from({length:8},(_,i)=>{
+  const notes=(staff,keys)=>keys.map(k=>{
+   const p=parsePitch(midiToPitch(k))
+   return '<note><pitch><step>'+p.letter+'</step><octave>'+p.octave+'</octave></pitch><duration>1</duration><voice>'+staff+'</voice><type>quarter</type><staff>'+staff+'</staff></note>'
+  }).join('')
+  const seq=[60,62,64,65,67,65,64,62],rh=Array.from({length:4},(_,j)=>seq[(i*4+j)%8])
+  return '<measure number="'+(i+1)+'">'+(i?'':'<attributes><divisions>1</divisions><time><beats>4</beats><beat-type>4</beat-type></time><staves>2</staves><clef number="1"><sign>G</sign><line>2</line></clef><clef number="2"><sign>F</sign><line>4</line></clef></attributes>')+notes(1,rh)+'<backup><duration>4</duration></backup>'+notes(2,rh.map(k=>k-12))+'</measure>'
+ })
+ return '<score-partwise version="4.0"><work><work-title>Five-finger warm-up</work-title></work><part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list><part id="P1">'+bars.join('')+'</part></score-partwise>'
+}
+

@@ -1,0 +1,355 @@
+import {readScore,compare,range,Take,editPitch,exercise,hands} from './score.js'
+import {renderScore,getPlayheadCoords} from './score-renderer.js'
+import {MidiEngine} from './midi-engine.js'
+import {AudioEngine} from './audio-engine.js'
+import {midiToPitch} from './music-utils.js'
+import {extractXmlFromMxl} from './mxl.js'
+const $=id=>document.getElementById(id), put=(id,t)=>$(id).textContent=t
+function el(parent,tag,t,fn){
+ const n=document.createElement(tag);n.textContent=t
+ if(fn)n.onclick=fn
+ parent.append(n);return n
+}
+let toastTimer
+function notify(t){put('toast',t);$('toast').hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').hidden=true,4500)}
+let db,books=[],book,a,b,flags=[],url,layout,view,idx=0,undo=[],redo=[]
+const demo={id:'demo',title:'Five-finger warm-up',xml:exercise(),primary:'Exercise',bpm:72,seen:[],history:[]}
+function persist(val,remove=false){
+ if(!db){notify('Storage unavailable. Export edits before leaving.');return}
+ const tx=db.transaction('pieces','readwrite')
+ const table=tx.objectStore('pieces')
+ if(remove)table.delete(val.id);else table.put(val)
+ tx.onabort=()=>notify('Storage full or blocked. Export your score to keep changes.')
+}
+function refresh(){
+ a=readScore(book.xml);b=book.alt?readScore(book.alt):null;flags=compare(a,b)
+ put('title',book.title)
+ put('subtitle',[a.composer||b?.composer, a.measures.length+' bars',a.timeSignature,book.primary+(b?' + '+book.secondary:'')].filter(Boolean).join('   ·   '))
+ const pending=new Set(flags.map(f=>f.i).filter(i=>!book.seen.includes(i)))
+ put('flags',pending.size||'')
+ $('notice').hidden=!pending.size&&!a.issues.length
+ put('notice',pending.size+' bars to check. '+(a.issues.length?'Primary score has timing or tie warnings. ':'')+'Open Review to compare the notation before practice.')
+ $('download').title='Export the current primary MusicXML'
+}
+function openBook(item,tab='studio'){
+ stop();book=item;idx=0;undo=[];redo=[]
+ if(url)URL.revokeObjectURL(url)
+ url=item.pdf?URL.createObjectURL(item.pdf):null;$('pdf').hidden=!url
+ refresh()
+ $('bpm').value=item.bpm
+ $('hi').value=$('lo').max=$('hi').max=$('inspect').max=a.measures.length
+ $('lo').value=1
+ $('loop').checked=false
+ $('hand').value='both'
+ $('mode').value='wait'
+ switchTo(tab)
+}
+function switchTo(tab){
+ stop();view=tab
+ for(const t of ['studio','review','library'])$(t).classList.toggle('on',tab===t)
+ $('work').hidden=tab==='library';$('shelf').hidden=tab!=='library'
+ $('practice').hidden=tab!=='studio';$('verify').hidden=tab!=='review'
+ if(tab==='studio'){put('kicker','PRACTICE STUDIO');draw();reset()}
+ if(tab==='review'){put('kicker','SCORE REVIEW');review(idx)}
+ if(tab==='library')library()
+}
+function library(){
+ $('books').replaceChildren()
+ for(const entry of books){
+  const d=el($('books'),'article','');d.className='book card'
+  el(d,'small',entry.primary.toUpperCase()+(entry.alt?' + '+entry.secondary.toUpperCase():''))
+  el(d,'h3',entry.title);el(d,'p',entry.bpm+' bpm · '+entry.history.length+' recent takes')
+  if(entry.history.length)el(d,'p','Latest · '+entry.history[0])
+  const row=el(d,'div','');row.className='row'
+  el(row,'button','Practise',()=>openBook(entry)).className='primary'
+  el(row,'button','Review',()=>openBook(entry,'review'))
+  if(entry.id!=='demo')el(row,'button','Remove',()=>{
+   if(!confirm('Remove '+entry.title+' from this browser?'))return
+   books=books.filter(x=>x!==entry);persist(entry,true)
+   if(book===entry)openBook(books[0],'library');else library()
+  })
+ }
+}
+$('import').onclick=()=>{stop();$('form').reset();put('error','');put('picked','HOMR is the primary scan when both engines are present.');$('modal').showModal()}
+$('cancel').onclick=()=>$('modal').close()
+$('files').onchange=()=>put('picked',[...$('files').files].map(f=>f.name).join(' · '))
+$('form').onsubmit=async e=>{
+ e.preventDefault();$('submit').disabled=true
+ try{
+  const files=[...$('files').files], scores=[],maps=[],pdfs=[]
+  for(const f of files){
+   if(/\.pdf$/i.test(f.name)){
+    if(!(await f.slice(0,5).text()).startsWith('%PDF-'))throw Error('Invalid PDF.')
+    pdfs.push(f.slice(0,f.size,'application/pdf'));continue
+   }
+   if(/\.json$/i.test(f.name)){
+    const j=JSON.parse(await f.text())
+    if(!Array.isArray(j.pages))throw Error('Choose the combined scanner JSON with a page map.')
+    maps.push(j);continue
+   }
+   const xml=/\.mxl$/i.test(f.name)?await extractXmlFromMxl(await f.arrayBuffer()):await f.text()
+   const p=readScore(xml)
+   const engine=/legato|abc2xml/i.test(f.name+' '+p.doc.querySelector('encoder')?.textContent)?'LEGATO':/homr/i.test(f.name+' '+p.doc.querySelector('software')?.textContent)?'HOMR':f.name
+   scores.push({xml,p,engine})
+  }
+  if(!scores.length||scores.length>2||pdfs.length>1)throw Error('Select one or two MusicXML files and at most one PDF.')
+  scores.sort((x,y)=>Number(y.engine==='HOMR')-Number(x.engine==='HOMR'))
+  const [first,second]=scores,p=first.p
+  if(second&&second.p.title!==p.title&&!confirm('The titles differ. Compare these scores anyway?'))return
+  for(const j of maps){
+   const pair=scores.find(s=>s.engine===String(j.engine).toUpperCase())||first
+   if(j.title!==pair.p.title||j.measures_by_part?.[0]!==pair.p.measures.length)throw Error('Scanner summary does not match the selected score.')
+  }
+  const map=maps.find(j=>String(j.engine).toUpperCase()===first.engine)||maps[0]
+  const item={id:crypto.randomUUID(),xml:first.xml,alt:second?.xml,primary:first.engine,secondary:second?.engine,
+   title:p.title,bpm:p.bpm||second?.p.bpm||80,pdf:pdfs[0],pages:map?.pages,seen:[],history:[]}
+  books.unshift(item);persist(item);$('modal').close();openBook(item,second||p.issues.length?'review':'studio')
+ }catch(err){put('error',err.message)}finally{$('submit').disabled=false}
+}
+function pageOf(i){return Number(book.pages?.find(p=>p.first_measure<=i+1&&p.last_measure>=i+1)?.pdf_page)||a.measures[i].page}
+$('pdf').onclick=()=>window.open(url+'#page='+pageOf(view==='review'?idx:Math.min(a.measures.length-1,Math.floor(position/a.size))),'_blank','noopener')
+$('download').onclick=()=>{
+ const link=document.createElement('a');link.download=book.title+'.musicxml'
+ link.href=URL.createObjectURL(new Blob([book.xml],{type:'application/vnd.recordare.musicxml+xml'}));link.click();setTimeout(()=>URL.revokeObjectURL(link.href),2000)
+}
+function updateXml(xml){
+ book.xml=xml;book.seen=[]
+ persist(book);refresh();review(idx)
+}
+function meter(){
+ const sig=prompt('Time signature for the entire score, e.g. 3/4. Original note lengths will be preserved.',a.timeSignature)
+ if(!sig||sig===a.timeSignature)return
+ if(!/^([1-9]|1[0-9])\/(2|4|8|16)$/.test(sig))return notify('Enter a regular meter such as 3/4.')
+ const [num,den]=sig.split('/')
+ const meters=a.doc.querySelectorAll('attributes > time')
+ if(!meters.length)return notify('This file has no time signature. Add it in a notation editor.')
+ for(const t of meters){
+  t.querySelector('beats').textContent=num
+  t.querySelector('beat-type').textContent=den
+  t.removeAttribute('symbol')
+ }
+ undo.push(book.xml);redo=[];book.seen=[]
+ updateXml(new XMLSerializer().serializeToString(a.doc))
+}
+function correct(ev){
+ const pitch=prompt('Bar '+(ev.i+1)+' · Change pitch (e.g. C4, F#4, Bb3)',ev.pitches[0])
+ if(!pitch||pitch===ev.pitches[0])return
+ try{
+  editPitch(ev,pitch.trim());undo.push(book.xml);redo=[];idx=ev.i
+  updateXml(new XMLSerializer().serializeToString(a.doc));switchTo('review')
+ }catch(e){notify(e.message)}
+}
+$('undo').onclick=()=>{redo.push(book.xml);updateXml(undo.pop())}
+$('redo').onclick=()=>{undo.push(book.xml);updateXml(redo.pop())}
+$('approve').onclick=()=>{
+ if(book.seen.includes(idx))book.seen=book.seen.filter(i=>i!==idx)
+ else{book.seen.push(idx);idx=flags.find(f=>!book.seen.includes(f.i))?.i??idx}
+ persist(book);refresh();review(idx)
+}
+function review(i){
+ idx=Math.min(a.measures.length-1,Math.max(0,Math.round(i)||0))
+ $('inspect').value=idx+1;$('prev').disabled=!idx;$('next').disabled=idx===a.measures.length-1
+ $('redo').disabled=!redo.length;$('undo').disabled=!undo.length
+ put('approve',book.seen.includes(idx)?'Reopen bar':'Mark reviewed')
+ const q=$('queue'),d=$('compare');q.replaceChildren();d.replaceChildren()
+ const grouped=[...new Set(flags.map(f=>f.i))].sort((x,y)=>x-y)
+ el(q,'small','REVIEW QUEUE')
+ el(q,'p',grouped.length?grouped.length+' flagged bars · '+grouped.filter(n=>book.seen.includes(n)).length+' reviewed':'No automatic flags. Check against the original.')
+ if(b)el(q,'p',new Set(flags.filter(f=>f.kind==='pitch').map(f=>f.i)).size+' bars with pitch differences. '+new Set(b.issues.map(f=>f.i)).size+' bars with timing or tie warnings in the second scan.')
+ for(const n of grouped){
+  const btn=el(q,'button',(book.seen.includes(n)?'✓ ':'')+'Bar '+(n+1)+' · '+flags.filter(f=>f.i===n).map(f=>f.msg).join(' / '),()=>review(n))
+  btn.classList.toggle('on',n===idx)
+ }
+ el(d,'small','PAGE '+pageOf(idx)+'   /   BAR '+(idx+1)+' OF '+a.measures.length)
+ for(const s of [a,b].filter(Boolean)){
+  const m=s.measures[idx]
+  el(d,'h3',(s===a?book.primary:book.secondary)+' · '+s.timeSignature+' · '+(s.bpm?s.bpm+' bpm':'No tempo'))
+  if(s===a)el(d,'button','Edit meter',meter)
+  if(!m){el(d,'p','Missing bar');continue}
+  for(const hand of hands){
+   const row=el(d,'div','');row.className='row'
+   el(row,'b',hand==='rh'?'Right':'Left').className=hand[0]
+   for(const ev of m[hand]){
+    const name=(ev.rest?'Rest':ev.pitches[0])+(ev.stop?' ↝':'')+' · '+Number(ev.duration.toFixed(3))
+    const btn=el(row,'button',name,()=>correct(ev))
+    btn.title='Beat '+(ev.beat+1)+' · '+ev.duration+' quarter beats'
+    btn.disabled=s!==a||ev.rest||ev.start||ev.stop
+   }
+  }
+  for(const f of s.issues.filter(f=>f.i===idx))el(d,'p',f.msg)
+ }
+ el(d,'p','Values are quarter-note beats. Select a primary pitch to edit it. Ties and rests are read-only. Marking a bar reviewed keeps the primary notes.')
+ const src=$('source')
+ const href=url+'#page='+pageOf(idx)+'&view=FitH'
+ if(!url)src.replaceChildren()
+ else if(src.firstChild?.getAttribute('src')!==href){
+  src.replaceChildren();const frame=el(src,'iframe','');frame.title='Original score';frame.src=href
+ }
+}
+$('inspect').onchange=()=>review(+$('inspect').value-1)
+$('prev').onclick=()=>review(idx-1);$('next').onclick=()=>review(idx+1)
+for(const tab of ['library','review','studio'])$(tab).onclick=()=>switchTo(tab)
+
+const audio=new AudioEngine(),keys=new Map()
+let position=0,take,playing=false,raf,last,click=-1,lo=0,hi=0,mode='wait',focusBar=-1,finishAt=0
+function draw(){
+ const hand=$('hand').value
+ layout=renderScore($('score'),a,{containerWidth:$('stage').clientWidth-10,showLabels:$('labels').checked,showRH:hand!=='lh',showLH:hand!=='rh',
+ loopRange:$('loop').checked?{start:+$('lo').value-1,end:+$('hi').value-1}:null,
+ onMeasureClick:i=>{stop();$('lo').value=i+1;if(+$('hi').value<=i)$('hi').value=a.measures.length;reset()},
+ onNoteClick:info=>{stop();if(!info.event.rest)correct(info.event)}
+ })
+ for(const m of a.measures)for(const h of hands)for(const e of m[h])if(e.stop){
+  const group=layout.noteElements.get(e.id)
+  const note=group?.querySelector('.notehead')
+  if(note){
+   const ns='http://www.w3.org/2000/svg'
+   const x=Number(note.getAttribute('cx')),y=Number(note.getAttribute('cy'))
+   const curve=document.createElementNS(ns,'path')
+   curve.setAttribute('d','M '+(x-25)+' '+(y+6)+' q 12 11 23 0')
+   curve.setAttribute('fill','none');curve.setAttribute('stroke',note.getAttribute('stroke'));group.append(curve)
+   const tt=document.createElementNS(ns,'title');tt.textContent='Tied continuation · hold the previous key';group.append(tt)
+  }
+ }
+}
+function seek(){
+ const where=getPlayheadCoords(layout,position,$('score'))
+ if(!where)return
+ const stage=$('stage')
+ Object.assign($('cursor').style,{left:where.x+'px',top:where.yTop+'px',height:where.height+'px'})
+ if(focusBar!==where.measureIndex){
+  focusBar=where.measureIndex;put('bar','Bar '+(focusBar+1)+' / '+a.measures.length)
+  if(where.yTop<stage.scrollTop||where.yTop+where.height+30>stage.scrollTop+stage.clientHeight)stage.scrollTop=Math.max(0,where.yTop-36)
+ }
+ if(where.x<stage.scrollLeft||where.x>stage.scrollLeft+stage.clientWidth-40)stage.scrollLeft=Math.max(0,where.x-110)
+}
+function stop(){
+ if(playing)audio.silence()
+ cancelAnimationFrame(raf);playing=false;put('play','▶ Start')
+ for(const id of ['hand','mode','lo','hi','bpm','loop','labels'])$(id).disabled=false
+}
+function feedback(){
+ for(const k of keys.values())k.classList.remove('lh','rh')
+ const next=take.pending()
+ const group=next?take.notes.filter(n=>!n.hit&&Math.abs(n.at-next.at)<.001):[]
+ for(const n of group)keys.get(n.midi)?.classList.add(n.hand)
+ if(mode==='wait'&&next){
+  position=next.at;seek()
+  const sc=$('scroll'),xs=group.map(n=>keys.get(n.midi).offsetLeft)
+  if(Math.min(...xs)<sc.scrollLeft||Math.max(...xs)>sc.scrollLeft+sc.clientWidth-28)sc.scrollLeft=(Math.min(...xs)+Math.max(...xs)-sc.clientWidth)/2
+ }
+ put('prompt',mode==='listen'?'Listen to the selected bars':mode==='wait'?'Next   '+group.map(n=>midiToPitch(n.midi)).join(' + '):'Follow the gold line')
+ const s=take.stats()
+ put('stats',mode==='listen'?'':s.hits+' / '+s.total+' notes  ·  '+s.extra+' extra')
+}
+function reset(){
+ stop();mode=$('mode').value
+ const count=a.measures.length
+ lo=Math.min(count-1,Math.max(0,Math.round(+$('lo').value)-1))
+ hi=Math.min(count,Math.max(lo+1,Math.round(+$('hi').value)||count))
+ $('lo').value=lo+1;$('hi').value=hi
+ take=new Take(range(a,lo,hi,$('hand').value));position=lo*a.size;click=-1;focusBar=-1;finishAt=0
+ for(const el of layout.noteElements.values())el.classList.remove('hit','playing')
+ put('scoreinfo',take.notes.length+' key presses')
+ $('metro').disabled=mode==='wait'
+ feedback();seek()
+}
+function start(){
+ if(playing){stop();put('play','▶ Resume');return}
+ if(a.measures.slice(lo,hi).some(m=>hands.some(h=>m[h].some(n=>n.beat<-.001||n.beat+n.duration>a.size+.001)))){
+  notify('Notes exceed the meter. Review the time signature before playing.');return
+ }
+ if(finishAt||!take)reset()
+ if(!take.notes.length){notify('No playable notes for this hand in the selected bars.');return}
+ audio.ensureContext();playing=true;put('play','Ⅱ Pause')
+ for(const id of ['hand','mode','lo','hi','bpm','loop','labels'])$(id).disabled=true
+ last=performance.now()
+ if(mode!=='wait')raf=requestAnimationFrame(tick)
+ else feedback()
+}
+function finish(){
+ stop();finishAt=1
+ if(mode!=='listen'){
+  const s=take.stats(),hits=take.notes.filter(n=>n.hit)
+  const timing=mode==='along'&&hits.length?' · '+Math.round(hits.reduce((sum,n)=>sum+Math.abs(n.delta),0)*60000/book.bpm/hits.length)+' ms mean timing error':''
+  const msg=s.percent+'% · '+s.hits+'/'+s.total+' notes · '+(s.total-s.hits)+' missed · '+s.extra+' extra'+timing
+  put('stats',msg);put('prompt','Take complete')
+  book.history.unshift($('mode').selectedOptions[0].text+' · bars '+(lo+1)+'–'+hi+' · '+book.bpm+' bpm · '+msg)
+  book.history.length=Math.min(book.history.length,20);persist(book)
+ }else put('prompt','Playback complete')
+ if($('loop').checked){reset();start()}
+}
+function tick(now){
+ if(!playing)return
+ position+=(now-last)*book.bpm/60000;last=now
+ if(position>=hi*a.size){finish();return}
+ seek()
+ if(Math.floor(position)!==click){
+  click=Math.floor(position)
+  if($('metro').checked)audio.playMetronomeClick(click%a.size===0)
+ }
+ for(const n of take.notes){
+  if(n.at>position)break
+  if(!n.sounded){
+   n.sounded=true
+   if(mode==='listen')audio.playNote(n.midi,n.len*60/book.bpm,.6)
+   for(const id of n.ids)layout.noteElements.get(id)?.classList.add('playing')
+  }
+  if(!n.ended&&position>=n.at+n.len){
+   n.ended=true
+   for(const id of n.ids)layout.noteElements.get(id)?.classList.remove('playing')
+  }
+ }
+ if(mode==='along'){
+  const upcoming=take.notes.find(n=>!n.hit&&n.at>=position-.1)
+  if(upcoming!==take.next){
+   take.next=upcoming
+   for(const k of keys.values())k.classList.remove('lh','rh')
+   if(upcoming)for(const n of take.notes)if(n.at===upcoming.at&&!n.hit)keys.get(n.midi)?.classList.add(n.hand)
+  }
+ }
+ raf=requestAnimationFrame(tick)
+}
+function press(midi,touch=false){
+ if(view!=='studio')return
+ const k=keys.get(midi)
+ if(!k)return
+ if(touch)audio.playNote(midi,.55)
+ k.classList.add('down')
+ if(!playing||mode==='listen')return
+ const match=take.press(midi,position,mode==='wait'?.0001:Math.min(.34,book.bpm*.15/60))
+ if(!match)k.classList.add('wrong')
+ else for(const id of match.ids)layout.noteElements.get(id)?.classList.add('hit')
+ feedback()
+ if(mode==='wait'&&!take.pending())finish()
+}
+function release(midi){keys.get(midi)?.classList.remove('down','wrong')}
+for(let i=21,w=0;i<=108;i++){
+ const name=midiToPitch(i),black=name.includes('#')
+ const k=el($('keyboard'),'button',/^C\d/.test(name)?name:'')
+ k.title=name;k.setAttribute('aria-label',name);k.className=black?'black':'white'
+ k.style.left=(w-(black?.32:0))*100/52+'%';k.style.width=(black?.64:1)*100/52+'%'
+ if(!black)w++
+ keys.set(i,k)
+ k.onpointerdown=e=>{k.setPointerCapture(e.pointerId);press(i,true)}
+ k.onlostpointercapture=()=>release(i)
+ k.onclick=e=>{if(!e.detail){press(i,true);release(i)}}
+}
+const midi=new MidiEngine({onNoteOn:n=>press(n),onNoteOff:release,onStatusChange:s=>put('device',s.message)})
+$('midi').onclick=()=>midi.connect()
+$('play').onclick=start;$('reset').onclick=reset
+$('bpm').onchange=()=>{book.bpm=Math.min(220,Math.max(30,Math.round(+$('bpm').value)||80));$('bpm').value=book.bpm;persist(book)}
+for(const id of ['mode','lo','hi','loop','hand','labels'])$(id).onchange=()=>{reset();draw();focusBar=-1;seek();$('metro').disabled=mode==='wait'}
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&playing)stop()})
+window.onresize=()=>{if(view==='studio'&&!playing){draw();focusBar=-1;seek()}}
+try{
+ const request=indexedDB.open('piano-adventures-v1',1)
+ request.onupgradeneeded=()=>request.result.createObjectStore('pieces',{keyPath:'id'})
+ const wait=r=>new Promise((resolve,reject)=>{r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error)})
+ db=await wait(request)
+ books=await wait(db.transaction('pieces').objectStore('pieces').getAll())
+}catch{notify('Local storage unavailable. Export changes before leaving.')}
+if(!books.some(x=>x.id==='demo'))books.push(demo)
+openBook(books.find(x=>x.id!=='demo')||books[0])
+
+
