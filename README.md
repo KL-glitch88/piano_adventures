@@ -30,3 +30,14 @@ This edition supports a single piano part, one regular meter, and standard pitch
 Run `node --test tests.mjs` with Node 24 for the unit tests. For a browser smoke test, import two versions of a single score, verify pitch differences and bar lengths, edit a pitch, undo, and reload to confirm persistence. Check that tied continuations produce only one attack and that a silent Play Along take scores zero.
 
 The audio, MIDI, MXL, pitch utilities and simplified score renderer adapt components from the supplied Piano Adventure prototype.
+
+## Manual AI verification
+
+1. Open the Windows scanner and use Compare both with One PDF = one piece. Choose Export for AI Verification. This creates a local ZIP. No API key is required.
+2. Send that ZIP to a reviewer of your choice. Ask them to read READ_ME_FIRST.txt, check the supplied PDF and return the four files requested there. A raw scanner ZIP can also be imported directly as unverified.
+3. Select Import score and choose the returned ZIP, or select Verified.musicxml and Verified.json with the PDF. Use the browser on localhost or HTTPS. The app extracts the changes from the JSON. It never runs the HTML report.
+4. Review open questions against the PDF. Marking a bar reviewed clears a local reminder. It does not certify the score. A local pitch or meter change gives the manually edited label. Undoing all changes restores the imported status. Exporting MusicXML alone does not export a verification record.
+
+The piano-adventures/1 JSON record contains format, title, status (verified or partial), sha256 (lowercase SHA-256 of exact MusicXML bytes), meters, measures_by_part, pitched_notes, pages (pdf_page, first_measure, last_measure, pitched_notes), changes (text array) and unresolved (array of bar and message objects). Only one part and one regular meter are supported. Bars and PDF pages start at 1. Include tied continuations in pitched_notes. When using a subset PDF, renumber the PDF pages to match the supplied document.
+
+The digest checks file pairing, not reviewer identity or musical accuracy. A mismatch rejects the import. Score warnings or unresolved items prevent a fully verified label. Import a score alone if no matching record is available. ZIP imports accept stored or deflated files up to 128 MB compressed, with a 128 MB PDF and 16 MB per recognised score or summary. Keep personal scans out of Git.

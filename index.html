@@ -7,7 +7,7 @@
 <button id="import">＋ Import score</button></div></header>
 <main class="wrap">
 <section id="work">
-<div class="heading"><div><small id="kicker"></small><h1 id="title"></h1><div id="subtitle"></div></div>
+<div class="heading"><div><small id="kicker"></small> <span id="status" class="badge"></span><h1 id="title"></h1><div id="subtitle"></div></div>
 <div class="row"><button id="pdf" hidden>Original PDF ↗</button><button id="download">↓ MusicXML</button></div></div>
 <div id="notice" hidden></div>
 <section id="practice">
@@ -33,8 +33,9 @@
 <section id="shelf" hidden><div class="heading"><div><small>LOCAL COLLECTION</small><h1>Music library</h1>Stored in this browser. Export edits before clearing site data.</div></div><div id="books"></div></section>
 </main>
 <dialog id="modal"><form id="form"><small>ADD TO LIBRARY</small><h2>Import a score</h2>
-<p>Select the files for one piece together. Include the original PDF to check the printed music while reviewing.</p>
-<label class="drop">MusicXML or MXL · optional second scan, JSON and PDF<input id="files" type="file" multiple required accept=".musicxml,.xml,.mxl,.pdf,.json"></label>
+<p><b>Reviewed piece</b> · Choose the returned ZIP or select Verified.musicxml and Verified.json together with the PDF.</p>
+<p><b>Raw scans</b> · Choose a scanner ZIP or select one or two scores and their optional summaries.</p>
+<label class="drop">ZIP, MusicXML, MXL, JSON or PDF<input id="files" type="file" multiple required accept=".zip,.musicxml,.xml,.mxl,.pdf,.json"></label>
 <p id="picked">HOMR is the primary scan when both engines are present.</p><p role="alert" id="error"></p>
 <div class="row"><button type="button" id="cancel">Cancel</button><button class="primary" id="submit">Import locally</button></div></form></dialog>
 <div id="toast" role="status" hidden></div><script type="module" src="app.js"></script></body></html>

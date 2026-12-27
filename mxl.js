@@ -1,4 +1,4 @@
-export async function extractXmlFromMxl(arrayBuffer) {
+export function archiveEntries(arrayBuffer) {
   const bytes = new Uint8Array(arrayBuffer);
   const view = new DataView(arrayBuffer);
 
@@ -20,7 +20,7 @@ export async function extractXmlFromMxl(arrayBuffer) {
   const files = new Map();
 
   for (let i = 0; i < cdEntries; i++) {
-    if (view.getUint32(cdOffset, true) !== 0x02014b50) break;
+    if (view.getUint32(cdOffset, true) !== 0x02014b50) throw Error('Invalid ZIP directory')
     const compression = view.getUint16(cdOffset + 10, true);
     const compSize = view.getUint32(cdOffset + 20, true);
     const nameLen = view.getUint16(cdOffset + 28, true);
@@ -39,25 +39,33 @@ export async function extractXmlFromMxl(arrayBuffer) {
     const dataStart = localHeaderOffset + 30 + localNameLen + localExtraLen;
     const compData = bytes.subarray(dataStart, dataStart + compSize);
 
+    if(files.has(filename)||compData.length!==compSize)throw Error('Duplicate or truncated ZIP entry')
     files.set(filename, { compression, compData });
   }
+  return files
+}
+
+export async function unpack(entry,limit=32*1024*1024) {
+  if(entry.compression===0 && entry.compData.length<=limit)return entry.compData
+  if(entry.compression!==8)throw Error('Unsupported ZIP compression or oversized file.')
+  const reader=new Blob([entry.compData]).stream().pipeThrough(new DecompressionStream('deflate-raw')).getReader()
+  const chunks=[]
+  let total=0
+  while(true){
+    const {done,value}=await reader.read()
+    if(done)break
+    total+=value.length
+    if(total>limit){await reader.cancel();throw Error('ZIP contents exceed the import limit.')}
+    chunks.push(value)
+  }
+  return new Blob(chunks)
+}
+
+export async function extractXmlFromMxl(arrayBuffer) {
+  const files=archiveEntries(arrayBuffer)
 
   async function readEntryText(entry) {
-    if (entry.compression === 0) {
-      return decoder.decode(entry.compData);
-    }
-    if (entry.compression === 8) {
-      if (typeof DecompressionStream === 'undefined') {
-        throw new Error('This browser cannot decompress .mxl files. Please export as uncompressed .musicxml or .xml.');
-      }
-      const ds = new DecompressionStream('deflate-raw');
-      const writer = ds.writable.getWriter();
-      writer.write(entry.compData);
-      writer.close();
-      const out = await new Response(ds.readable).arrayBuffer();
-      return decoder.decode(out);
-    }
-    throw new Error(`Unsupported ZIP compression method (${entry.compression}) in .mxl file.`);
+    return new Blob([await unpack(entry)]).text()
   }
 
   // Check META-INF/container.xml for rootfile path

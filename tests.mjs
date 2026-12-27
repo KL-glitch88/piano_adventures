@@ -29,3 +29,23 @@ test('MIDI input accepts note-on and zero-velocity release',()=>{
  assert.deepEqual(events,[60,-60])
 })
 
+
+import {label,validateReview} from './verification.js'
+test('Review status distinguishes original, raw and edited scores',()=>{
+ assert.equal(label({}),'Unverified')
+ assert.equal(label({report:{status:'verified'}}),'Verified')
+ assert.equal(label({report:{status:'partial'}}),'Partially verified')
+ assert.equal(label({report:{status:'verified'},edited:true}),'Manually edited')
+})
+test('Review pairing rejects mismatches and surfaces unresolved issues',async()=>{
+ const file=new Blob(['test score'])
+ const sha256=Buffer.from(await crypto.subtle.digest('SHA-256',await file.arrayBuffer())).toString('hex')
+ const doc={querySelectorAll:()=>[1]}
+ const score={doc,title:'Example',timeSignature:'4/4',measures:[{bar:doc}],issues:[]}
+ const meta={format:'piano-adventures/1',title:'Example',status:'verified',sha256,meters:['4/4'],measures_by_part:[1],pitched_notes:1,pages:[{pdf_page:1,first_measure:1,last_measure:1,pitched_notes:1}],changes:[],unresolved:[]}
+ assert.equal((await validateReview(meta,score,file)).status,'verified')
+ await assert.rejects(validateReview(meta,score,new Blob(['other'])),/differs/)
+ await assert.rejects(validateReview({...meta,pages:[]},score,file),/incomplete/)
+ meta.unresolved.push({bar:1,message:'Check fingering'})
+ assert.equal((await validateReview(meta,score,file)).status,'partial')
+})

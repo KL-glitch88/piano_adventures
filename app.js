@@ -4,6 +4,7 @@ import {MidiEngine} from './midi-engine.js'
 import {AudioEngine} from './audio-engine.js'
 import {midiToPitch} from './music-utils.js'
 import {extractXmlFromMxl} from './mxl.js'
+import {bundle,validateReview,label} from './verification.js'
 const $=id=>document.getElementById(id), put=(id,t)=>$(id).textContent=t
 function el(parent,tag,t,fn){
  const n=document.createElement(tag);n.textContent=t
@@ -23,6 +24,9 @@ function persist(val,remove=false){
 }
 function refresh(){
  a=readScore(book.xml);b=book.alt?readScore(book.alt):null;flags=compare(a,b)
+ for(const issue of book.report?.unresolved||[])flags.push({i:issue.bar-1,msg:issue.message})
+ put('status',label(book))
+ $('status').className='badge '+(book.edited?'edited':book.report?.status||'raw')
  put('title',book.title)
  put('subtitle',[a.composer||b?.composer, a.measures.length+' bars',a.timeSignature,book.primary+(b?' + '+book.secondary:'')].filter(Boolean).join('   ·   '))
  const pending=new Set(flags.map(f=>f.i).filter(i=>!book.seen.includes(i)))
@@ -58,7 +62,9 @@ function library(){
  for(const entry of books){
   const d=el($('books'),'article','');d.className='book card'
   el(d,'small',entry.primary.toUpperCase()+(entry.alt?' + '+entry.secondary.toUpperCase():''))
-  el(d,'h3',entry.title);el(d,'p',entry.bpm+' bpm · '+entry.history.length+' recent takes')
+  el(d,'h3',entry.title)
+  el(d,'span',label(entry)).className='badge '+(entry.edited?'edited':entry.report?.status||'raw')
+  el(d,'p',entry.bpm+' bpm · '+entry.history.length+' recent takes')
   if(entry.history.length)el(d,'p','Latest · '+entry.history[0])
   const row=el(d,'div','');row.className='row'
   el(row,'button','Practise',()=>openBook(entry)).className='primary'
@@ -76,7 +82,8 @@ $('files').onchange=()=>put('picked',[...$('files').files].map(f=>f.name).join('
 $('form').onsubmit=async e=>{
  e.preventDefault();$('submit').disabled=true
  try{
-  const files=[...$('files').files], scores=[],maps=[],pdfs=[]
+  const files=await bundle([...$('files').files]), scores=[],maps=[],pdfs=[]
+  let meta
   for(const f of files){
    if(/\.pdf$/i.test(f.name)){
     if(!(await f.slice(0,5).text()).startsWith('%PDF-'))throw Error('Invalid PDF.')
@@ -84,26 +91,34 @@ $('form').onsubmit=async e=>{
    }
    if(/\.json$/i.test(f.name)){
     const j=JSON.parse(await f.text())
+    if(j.format||/^verified\.json$/i.test(f.name)){
+     if(meta)throw Error('Choose only one verification report.')
+     meta=j;continue
+    }
     if(!Array.isArray(j.pages))throw Error('Choose the combined scanner JSON with a page map.')
     maps.push(j);continue
    }
+   if(/\.html?$/i.test(f.name))continue
    const xml=/\.mxl$/i.test(f.name)?await extractXmlFromMxl(await f.arrayBuffer()):await f.text()
    const p=readScore(xml)
    const engine=/legato|abc2xml/i.test(f.name+' '+p.doc.querySelector('encoder')?.textContent)?'LEGATO':/homr/i.test(f.name+' '+p.doc.querySelector('software')?.textContent)?'HOMR':f.name
-   scores.push({xml,p,engine})
+   scores.push({xml,p,engine,file:f})
   }
   if(!scores.length||scores.length>2||pdfs.length>1)throw Error('Select one or two MusicXML files and at most one PDF.')
   scores.sort((x,y)=>Number(y.engine==='HOMR')-Number(x.engine==='HOMR'))
   const [first,second]=scores,p=first.p
+  if(meta&&(second||maps.length))throw Error('Import the reviewed XML and JSON separately from raw scans.')
+  const report=meta?await validateReview(meta,p,first.file):null
   if(second&&second.p.title!==p.title&&!confirm('The titles differ. Compare these scores anyway?'))return
   for(const j of maps){
    const pair=scores.find(s=>s.engine===String(j.engine).toUpperCase())||first
    if(j.title!==pair.p.title||j.measures_by_part?.[0]!==pair.p.measures.length)throw Error('Scanner summary does not match the selected score.')
   }
   const map=maps.find(j=>String(j.engine).toUpperCase()===first.engine)||maps[0]
-  const item={id:crypto.randomUUID(),xml:first.xml,alt:second?.xml,primary:first.engine,secondary:second?.engine,
-   title:p.title,bpm:p.bpm||second?.p.bpm||80,pdf:pdfs[0],pages:map?.pages,seen:[],history:[]}
-  books.unshift(item);persist(item);$('modal').close();openBook(item,second||p.issues.length?'review':'studio')
+  const item={id:crypto.randomUUID(),xml:first.xml,alt:second?.xml,primary:report?'Reviewed score':first.engine,secondary:second?.engine,
+   title:p.title,bpm:p.bpm||second?.p.bpm||80,pdf:pdfs[0],pages:meta?.pages||map?.pages,seen:[],history:[],report,original: first.xml}
+  if(!meta&&item.pages&&/\.zip$/i.test($('files').files[0].name))item.pages=item.pages.map((p,i)=>({...p,pdf_page:i+1}))
+  books.unshift(item);persist(item);$('modal').close();openBook(item,report||second||p.issues.length?'review':'studio')
  }catch(err){put('error',err.message)}finally{$('submit').disabled=false}
 }
 function pageOf(i){return Number(book.pages?.find(p=>p.first_measure<=i+1&&p.last_measure>=i+1)?.pdf_page)||a.measures[i].page}
@@ -113,7 +128,8 @@ $('download').onclick=()=>{
  link.href=URL.createObjectURL(new Blob([book.xml],{type:'application/vnd.recordare.musicxml+xml'}));link.click();setTimeout(()=>URL.revokeObjectURL(link.href),2000)
 }
 function updateXml(xml){
- book.xml=xml;book.seen=[]
+ book.original??=book.xml
+ book.xml=xml;book.edited=book.original!==xml;book.seen=[]
  persist(book);refresh();review(idx)
 }
 function meter(){
@@ -161,6 +177,15 @@ function review(i){
   btn.classList.toggle('on',n===idx)
  }
  el(d,'small','PAGE '+pageOf(idx)+'   /   BAR '+(idx+1)+' OF '+a.measures.length)
+ if(book.report){
+  const panel=el(d,'details','')
+  el(panel,'summary',book.edited?'Original review · score edited since import':'Verification report · '+book.report.changes.length+' changes')
+  panel.open=true
+  el(panel,'p','Review status comes from the supplied report. The app checks the file match and bar counts.')
+  const changes=el(panel,'ul','')
+  for(const c of book.report.changes)el(changes,'li',c)
+  for(const c of book.report.unresolved)el(panel,'button','Bar '+c.bar+' · '+c.message,()=>review(c.bar-1))
+ }
  for(const s of [a,b].filter(Boolean)){
   const m=s.measures[idx]
   el(d,'h3',(s===a?book.primary:book.secondary)+' · '+s.timeSignature+' · '+(s.bpm?s.bpm+' bpm':'No tempo'))
