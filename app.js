@@ -342,7 +342,12 @@ function seek(){
  if(focusBar!==where.measureIndex){
   focusBar=where.measureIndex;put('bar','Bar '+(focusBar+1)+' / '+a.measures.length)
   const margin=Math.min(36,Math.max(0,(stage.clientHeight-where.height)/2))
-  if(where.yTop<stage.scrollTop||where.yTop+where.height+margin>stage.scrollTop+stage.clientHeight)stage.scrollTop=Math.max(0,where.yTop-margin)
+  const bottom=where.yTop+where.height
+  if(where.yTop<stage.scrollTop||bottom+margin>stage.scrollTop+stage.clientHeight){
+   // At very high zoom keep low ledger notes visible even if both staves cannot fit.
+   stage.scrollTop=Math.max(0,where.favorBass&&where.height>stage.clientHeight?
+    Math.ceil(bottom-stage.clientHeight):where.yTop-margin)
+  }
  }
  if(where.x<stage.scrollLeft||where.x>stage.scrollLeft+stage.clientWidth-40)stage.scrollLeft=Math.max(0,where.x-110)
 }

@@ -196,3 +196,16 @@ test('A duplicate cannot take the next repeat and silence earns no stars',()=>{
  assert.equal(g.hits,1)
  assert.equal(g.stars,1)
 })
+
+import {staffBounds} from './score-renderer.js'
+test('Score spacing covers extremes, octave markings and clef changes',()=>{
+ const low={rh:[],lh:[{pitches:['B0']}]}
+ assert.equal(staffBounds(low).bottom,150+66+18)
+ low.lh[0].displaySteps=7
+ assert.equal(staffBounds(low).bottom,150+27.5+36)
+ assert.equal(staffBounds({rh:[{pitches:['C8']}],lh:[]}).top,-117)
+ const normal={rh:[{pitches:['B4']}],lh:[{pitches:['D3']}]}
+ assert.deepEqual(staffBounds(normal),{top:-18,bottom:168})
+ normal.lh[0].clef='treble'
+ assert.ok(staffBounds(normal).bottom>168)
+})

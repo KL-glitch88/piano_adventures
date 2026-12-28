@@ -60,6 +60,18 @@ export function readScore(xml){
    if(!rest&&(!pitch||pitch.midi<21||pitch.midi>108))throw Error('Invalid piano pitch in bar '+(i+1))
    if(!Number.isFinite(duration)||duration<=0)throw Error('Invalid duration in bar '+(i+1))
    const ev={beat,duration,rest,pitches:rest?[]:[pitch.name],node:n,div,hand,i,id:'m'+i+'_'+hand+'_'+m[hand].length}
+   // A single note enclosed by octave directions keeps its sounding pitch.
+   const before=n.previousElementSibling,after=n.nextElementSibling
+   if(!rest&&before?.localName==='direction'&&after?.localName==='direction'){
+    const mark=before.querySelector('octave-shift'),end=after.querySelector('octave-shift')
+    const staff=d=>text(d,'staff')||'1'
+    if(mark&&end?.getAttribute('type')==='stop'&&(mark.getAttribute('size')||'8')==='8'&&
+       (mark.getAttribute('number')||'1')===(end.getAttribute('number')||'1')&&
+       staff(before)===staff(n)&&staff(after)===staff(n)&&!+text(before,'offset')&&!+text(after,'offset')){
+     if(mark.getAttribute('type')==='up')ev.displaySteps=7
+     if(mark.getAttribute('type')==='down')ev.displaySteps=-7
+    }
+   }
    m[hand].push(ev)
    if(rest)continue
    const key=hand+'-'+(text(n,'voice')||1)+'-'+pitch.midi

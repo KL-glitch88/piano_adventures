@@ -56,6 +56,26 @@ function diatonicToY(diatonicIndex, staffTopY, clef) {
   return bottomY - stepsFromBottom * HALF_STEP;
 }
 
+// Measure the actual notes outside the grand staff, including octave labels.
+// Keep compact spacing on ordinary rows and reserve room only where needed.
+export function staffBounds(measure){
+  let top=-18,bottom=SYSTEM_HEIGHT+18
+  for(const hand of ['rh','lh']){
+    const staff=hand==='rh'?0:SYSTEM_HEIGHT-STAFF_HEIGHT
+    for(const event of measure[hand]){
+      const clef=event.clef||measure.clefs?.[hand]||(hand==='rh'?'treble':'bass')
+      for(const name of event.pitches||[]){
+        const pitch=parsePitch(name)
+        if(!pitch)continue
+        const y=diatonicToY(pitch.diatonicIndex+(event.displaySteps||0),staff,clef)
+        top=Math.min(top,y-(event.displaySteps<0?36:18))
+        bottom=Math.max(bottom,y+(event.displaySteps>0?36:18))
+      }
+    }
+  }
+  return {top,bottom}
+}
+
 /**
  * Render the entire piece as a full-page SVG Grand Staff and return exact layout geometry
  * for smooth 60fps playhead tracking and click-to-edit / click-to-jump.
@@ -91,7 +111,17 @@ export function renderScore(svgEl, piece, options = {}) {
     } else {last.count++;last.used+=needed}
   });
   const numSystems = systems.length;
-  const totalHeight = TOP_PADDING + numSystems * SYSTEM_HEIGHT + (numSystems - 1) * SYSTEM_MARGIN_Y + 46;
+  const bounds=piece.measures.map(staffBounds)
+  let totalHeight=TOP_PADDING
+  for(const row of systems){
+    const span=bounds.slice(row.start,row.start+row.count)
+    totalHeight+=-18-Math.min(...span.map(b=>b.top))
+    row.top=totalHeight
+    row.bottom=Math.max(...span.map(b=>b.bottom))
+    row.upper=Math.min(...span.map(b=>b.top))
+    totalHeight+=row.bottom-18+SYSTEM_MARGIN_Y
+  }
+  totalHeight+=46-SYSTEM_MARGIN_Y
 
   svgEl.setAttribute('viewBox', `0 0 ${width} ${totalHeight}`);
   svgEl.setAttribute('width', width);
@@ -110,7 +140,7 @@ export function renderScore(svgEl, piece, options = {}) {
   const timeSigWidth = 28;
 
   for (let sysIdx = 0; sysIdx < numSystems; sysIdx++) {
-    const trebleTopY = TOP_PADDING + sysIdx * (SYSTEM_HEIGHT + SYSTEM_MARGIN_Y);
+    const trebleTopY = systems[sysIdx].top;
     const bassTopY = trebleTopY + STAFF_HEIGHT + GRAND_GAP;
     const {start:sysStartMeasure, count:sysMeasureCount, key} = systems[sysIdx];
     const keyInfo = KEY_SIGNATURES[key] || KEY_SIGNATURES.C;
@@ -136,9 +166,9 @@ export function renderScore(svgEl, piece, options = {}) {
       index: sysIdx,
       trebleTopY,
       bassTopY,
-      yTop: trebleTopY - 18,
-      yBottom: bassTopY + STAFF_HEIGHT + 18,
-      height: SYSTEM_HEIGHT + 36,
+      yTop: trebleTopY + systems[sysIdx].upper,
+      yBottom: trebleTopY + systems[sysIdx].bottom,
+      height: systems[sysIdx].bottom-systems[sysIdx].upper,
     });
 
     const sysGroup = el('g', { class: 'system-group' });
@@ -217,9 +247,9 @@ export function renderScore(svgEl, piece, options = {}) {
       // Interactive measure hit zone
       const hitRect = el('rect', {
         x: xStart,
-        y: trebleTopY - 18,
+        y: trebleTopY+bounds[mIdx].top,
         width: measureWidth,
-        height: SYSTEM_HEIGHT + 36,
+        height: bounds[mIdx].bottom-bounds[mIdx].top,
         class: `measure-hit-rect${isInLoop ? ' in-loop' : ''}`,
         'data-measure': mIdx,
       });
@@ -263,8 +293,8 @@ export function renderScore(svgEl, piece, options = {}) {
         xEnd,
         baseX:noteStartX,slots:slots[mOffset],noteStartX,
         noteEndX,
-        yTop: trebleTopY - 18,
-        yBottom: bassTopY + STAFF_HEIGHT + 18,
+        yTop: trebleTopY+bounds[mIdx].top,
+        yBottom: trebleTopY+bounds[mIdx].bottom,
         beatsPerMeasure,
       });
 
@@ -315,7 +345,14 @@ export function renderScore(svgEl, piece, options = {}) {
           } else {
             // Sort pitches low -> high
             pitches.sort((a, b) => a.diatonicIndex - b.diatonicIndex);
-            const ys = pitches.map((p) => diatonicToY(p.diatonicIndex, staffTopY, clef));
+            const ys = pitches.map((p) => diatonicToY(p.diatonicIndex+(ev.displaySteps||0), staffTopY, clef));
+            if(ev.displaySteps){
+              const below=ev.displaySteps>0
+              const y=below?Math.max(...ys)+24:Math.min(...ys)-14
+              g.appendChild(el('text',{x:nx,y,'text-anchor':'middle','font-size':16,
+                'font-family':'Georgia,serif','font-style':'italic','font-weight':700,
+                class:'octave-mark',fill},below?'8vb':'8va'))
+            }
             const avgY = ys.reduce((a, b) => a + b, 0) / ys.length;
             const middleLineY = staffTopY + 2 * LINE_SPACING;
             const stemUp = avgY > middleLineY;
@@ -465,5 +502,6 @@ export function getPlayheadCoords(layout, globalBeat, svgEl) {
     height: (m.yBottom - m.yTop) * scale,
     measureIndex: measureIdx,
     systemIndex: m.systemIndex,
+    favorBass: m.yBottom-layout.systems[m.systemIndex].bassTopY > STAFF_HEIGHT+18,
   };
 }
