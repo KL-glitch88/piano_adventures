@@ -60,7 +60,11 @@ export function setupSound(audio,midi,pause){
   input.oninput=()=>{
    const type=typeof defaults[k]
    settings[k]=type==='number'?+input.value:type==='boolean'?input.checked:input.value
-   if(type==='number'){$('val-'+k).value=settings[k]+'%';if(audio.masterGain)audio.masterGain.gain.value=settings.master/100}
+   if(type==='number'){
+    $('val-'+k).value=settings[k]+'%'
+    if(k==='master'&&audio.masterGain)audio.masterGain.gain.value=settings.master/100
+    if(k==='room'&&audio.wet)audio.wet.gain.value=settings.room/100
+   }
    else{test++;$('bankState').textContent='';midi.panic();audio.silence();routes()}
    save()
   }

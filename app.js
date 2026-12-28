@@ -437,7 +437,7 @@ midi.onFailure=()=>{put('soundLabel','Local');notify('MIDI output unavailable. P
 window.addEventListener('pagehide',stop)
 $('midi').onclick=()=>midi.connect()
 document.addEventListener('keydown',e=>{
- if(e.code!=='Space'||view!=='studio'||$('soundBox').open||$('modal').open||e.altKey||e.metaKey||e.ctrlKey||e.target.isContentEditable)return
+ if(e.code!=='Space'||view!=='studio'||document.querySelector('dialog[open]')||e.altKey||e.metaKey||e.ctrlKey||e.target.isContentEditable)return
  if(e.target.closest('input,select,textarea,a,button:not(#play)'))return
  e.preventDefault()
  if(!e.repeat)start()
@@ -456,5 +456,3 @@ try{
 }catch{notify('Local storage unavailable. Export changes before leaving.')}
 if(!books.some(x=>x.id==='demo'))books.push(demo)
 openBook(books.find(x=>x.id!=='demo')||books[0])
-
-
