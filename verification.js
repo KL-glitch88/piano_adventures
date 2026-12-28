@@ -8,7 +8,7 @@ export async function bundle(files){
  for(const [path,entry] of items){
   if(path.startsWith('__MACOSX/'))continue
   const name=path.split('/').pop(),key=name.toLowerCase()
-  if(!/^(verified|combined-(homr|legato))\.(musicxml|json)$|^original\.pdf$/i.test(name))continue
+  if(!/^(verified|combined-(homr|legato))\.(musicxml|json)$|^original\.pdf$|^differences\.json$/i.test(name))continue
   if(names.has(key))throw Error('Duplicate score files in ZIP. Import one piece at a time.')
   names.add(key)
   const data=await unpack(entry,key==='original.pdf'?128*1024*1024:16*1024*1024)
@@ -16,6 +16,16 @@ export async function bundle(files){
  }
  if(!out.length)throw Error('No reviewed piece or combined scans in the ZIP.')
  return out
+}
+// Quick Export writes the ordered original page numbers into Differences.json
+// and puts exactly those pages, in that order, in Original.pdf.
+export function pdfPages(pages,selection,layout='auto'){
+ if(!pages)return pages
+ const packaged=Array.isArray(selection)&&selection.length===pages.length&&
+  pages.every((p,i)=>p.pdf_page===selection[i])
+ if(layout==='subset'||(layout==='auto'&&packaged))
+  return pages.map((p,i)=>({...p,pdf_page:i+1}))
+ return pages
 }
 export async function validateReview(meta,score,file){
  const fail=reason=>{throw Error('Review import: '+reason)}

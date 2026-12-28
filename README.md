@@ -10,14 +10,16 @@ Serve this directory on localhost with `python -m http.server 8090 --bind 127.0.
 
 1. Choose **Import score**. Select one piece at a time. Select both Combined-homr.musicxml and Combined-legato.musicxml together for comparison. A single XML or compressed MXL also works.
 2. Include the original PDF and optional Combined-*.json files in the same selection. The summaries supply original page numbers for selected-page scans. JSON alone contains no playable music.
+   For raw ZIPs, automatic PDF mapping uses the scanner page list in Differences.json when it matches the summary. Otherwise it keeps the original numbers. Override the layout at import for a full PDF with cover pages or a subset without metadata.
 3. Review compares bars by position and notes by staff, onset, duration, pitch and ties. Check the meter first. Misaligned measures, pickups and incomplete bars need human review. MusicXML is authoritative for notes. Matching scans can both be wrong.
 4. Check pitches against the PDF in the browser viewer. Select an editable primary note to change a pitch or use **Edit meter** to correct the whole score. Keep both hands on their original staves. Edits reset review marks. Undo/redo is available until switching pieces or reloading.
 5. **Mark reviewed** keeps the primary notes. Download MusicXML to save the working copy outside the browser. Review marks, BPM, original PDF, second scan and take history remain local.
 
-## Practise
+## Practice studio
 
-- Choose a hand and inclusive bar range. Tap a bar to change the start. Select Loop for repeated takes.
+- Choose a hand and inclusive bar range. While stopped or paused, tap a bar to change the start or tap a note to preview it and start from its bar. Pitch editing is available in Review. Select Loop for repeated takes.
 - Wait for notes advances when all pitches at the current onset have been played, including rolled chords. It trains pitch, without testing simultaneity or hold length.
+- Press Space in Studio to start or pause when focus is outside other controls. Play along gives a one-bar count-in by default. Turn off Count-in for an immediate start. Resuming and looping skip the count-in.
 - Play along grades individual key presses against the moving playhead. Each press can match just one expected attack within 150 ms or 0.34 beats, whichever is shorter. Accuracy = hits / (required attacks + extra presses). Mean absolute timing error covers hits only. Missed notes count even if nothing is played.
 - Listen plays synthesised guide audio. Click enables a quarter-note metronome during timed modes. The keyboard scrolls horizontally on narrow screens.
 - Connect MIDI on localhost or HTTPS in a supporting browser, then grant device access. Use the on-screen keys without a MIDI device.

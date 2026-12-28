@@ -5,20 +5,23 @@ const DIATONIC_ORDER = ['C', 'D', 'E', 'F', 'G', 'A', 'B'];
 const SHARP_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
 const FLAT_NAMES = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'Gb', 'G', 'Ab', 'A', 'Bb', 'B'];
 
-export const KEY_SIGNATURES = {
-  'C':  { label: 'C Major',  accidentals: [], type: 'none' },
-  'G':  { label: 'G Major',  accidentals: ['F'], type: 'sharp' },
-  'D':  { label: 'D Major',  accidentals: ['F', 'C'], type: 'sharp' },
-  'A':  { label: 'A Major',  accidentals: ['F', 'C', 'G'], type: 'sharp' },
-  'E':  { label: 'E Major',  accidentals: ['F', 'C', 'G', 'D'], type: 'sharp' },
-  'F':  { label: 'F Major',  accidentals: ['B'], type: 'flat' },
-  'Bb': { label: 'Bb Major', accidentals: ['B', 'E'], type: 'flat' },
-  'Eb': { label: 'Eb Major', accidentals: ['B', 'E', 'A'], type: 'flat' },
-  'Am': { label: 'A Minor',  accidentals: [], type: 'none' },
-  'Em': { label: 'E Minor',  accidentals: ['F'], type: 'sharp' },
-  'Dm': { label: 'D Minor',  accidentals: ['B'], type: 'flat' },
-};
-
+const major='Cb Gb Db Ab Eb Bb F C G D A E B F# C#'.split(' ')
+const minor='Abm Ebm Bbm Fm Cm Gm Dm Am Em Bm F#m C#m G#m D#m A#m'.split(' ')
+export function keyFromFifths(fifths,mode='major'){
+  const names=mode?.toLowerCase()==='minor'?minor:major
+  return names[fifths+7]||'C'
+}
+export const KEY_SIGNATURES={}
+for(const names of [major,minor]){
+  names.forEach((name,index)=>{
+    const fifths=index-7
+    KEY_SIGNATURES[name]={
+      label:names===minor?name.slice(0,-1)+' Minor':name+' Major',
+      type:fifths===0?'none':fifths>0?'sharp':'flat',
+      accidentals:[...(fifths>0?'FCGDAEB':'BEADGCF').slice(0,Math.abs(fifths))]
+    }
+  })
+}
 /**
  * Parse a pitch string like "C4", "F#5", "Bb3" into structured info.
  */
@@ -64,3 +67,4 @@ export function parseTimeSignature(sigStr) {
   const beatsPerMeasure = num * (4 / den);
   return { num, den, beatsPerMeasure };
 }
+

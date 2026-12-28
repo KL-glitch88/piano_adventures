@@ -1,4 +1,4 @@
-import {parsePitch,parseTimeSignature,midiToPitch} from './music-utils.js'
+import {parsePitch,parseTimeSignature,midiToPitch,keyFromFifths} from './music-utils.js'
 const text=(el,key)=>el.querySelector(key)?.textContent.trim()
 const close=(a,b)=>Math.abs(a-b)<.001
 export const hands=['rh','lh']
@@ -14,17 +14,26 @@ export function readScore(xml){
  const timeSignature=meters[0]||'4/4'
  if(!/^\d+\/[1-9]\d*$/.test(timeSignature)||!lengthOf(timeSignature)||meters.some(m=>m!==timeSignature))throw Error('Only a single, regular time signature is supported.')
  const size=lengthOf(timeSignature), measures=[],issues=[], ties=new Map(), attacks=[]
- let div=1,page=1
+ let div=1,page=1,keySignature='C'
  const bass=!Array.from(doc.querySelectorAll('staff')).some(n=>n.textContent.trim()==='2') && text(doc,'clef > sign')==='F'
  if(!meters.length)issues.push({i:0,msg:'No meter found. Check the assumed 4/4.'})
  for(const bar of parts[0].querySelectorAll(':scope > measure')){
   const i=measures.length
   if(i&&bar.querySelector('print[new-page="yes"]'))page++
-  const m={rh:[],lh:[],page,bar};measures.push(m)
+  const m={rh:[],lh:[],page,bar,keySignature};measures.push(m)
   let pos=0,last=0
   for(const n of bar.children){
    const tag=n.localName
    if(tag==='attributes'){
+    for(const key of n.querySelectorAll('key')){
+     const fifths=text(key,'fifths')
+     if(!fifths||!Number.isInteger(+fifths)||Math.abs(+fifths)>7){
+      issues.push({i,msg:'Check the nonstandard key signature against the original.'})
+      continue
+     }
+     keySignature=keyFromFifths(+fifths,text(key,'mode'))
+     m.keySignature=keySignature
+    }
     div=Number(text(n,'divisions')||div)
     if(!(div>0))throw Error('Invalid beat divisions')
     continue
@@ -65,7 +74,7 @@ export function readScore(xml){
  }
  if(!attacks.length)throw Error('This score has no playable notes.')
  for(const tie of ties.values())issues.push({i:Math.floor(tie.at/size),msg:'Tie continues beyond available music'})
- return {title,composer:text(doc,'creator[type="composer"]')||'',timeSignature,size,bpm,measures,attacks,issues,doc}
+ return {title,composer:text(doc,'creator[type="composer"]')||'',keySignature:measures[0].keySignature,timeSignature,size,bpm,measures,attacks,issues,doc}
 }
 
 const sig=(m,h)=>m[h].map(e=>[e.beat.toFixed(4),e.duration.toFixed(4),...e.pitches,!!e.start,!!e.stop].join('/')).sort().join(',')
@@ -77,6 +86,8 @@ export function compare(a,b){
   a.measures.forEach((m,i)=>{
    const other=b.measures[i]
    if(!other){list.push({i,msg:'Missing from second scan'});return}
+   if(m.keySignature!==other.keySignature&&(!i||m.keySignature!==a.measures[i-1].keySignature||other.keySignature!==b.measures[i-1].keySignature))
+    list.push({i,msg:'Key differs · '+m.keySignature+' vs '+other.keySignature})
    for(const h of hands)if(sig(m,h)!==sig(other,h)){
     const pitches=bar=>bar[h].flatMap(e=>e.pitches).join(',')
     const kind=pitches(m)===pitches(other)?'rhythm or tie':'pitch'
@@ -95,8 +106,10 @@ export function range(score,lo,hi,hand){
 export class Take{
  constructor(notes){this.notes=notes.map(n=>({...n}));this.wrong=0}
  pending(){return this.notes.find(n=>!n.hit)}
+ upcoming(position){return this.notes.find(n=>!n.hit&&n.at>=position-.1)}
+ group(next){return next?this.notes.filter(n=>!n.hit&&close(n.at,next.at)):[]}
  press(midi,beat,window){
-  const n=this.notes.filter(n=>!n.hit&&n.midi===midi&&Math.abs(n.at-beat)<=window)
+  const n=this.notes.filter(n=>!n.hit&&n.midi===midi&&(window===null?close(n.at,beat):Math.abs(n.at-beat)<=window))
    .sort((x,y)=>Math.abs(x.at-beat)-Math.abs(y.at-beat))[0]
   if(!n){this.wrong++;return}
   n.hit=true;n.delta=beat-n.at;return n

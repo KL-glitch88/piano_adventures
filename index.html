@@ -1,6 +1,7 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#142d38"><title>Piano Adventures · Studio</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23edbf7a'/%3E%3Cpath stroke='%23132b37' stroke-width='2' d='M7 7v18m6-18v18m6-18v18m6-18v18'/%3E%3Cpath stroke='%23132b37' stroke-width='5' d='M13 7v10m6-10v10'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="style.css"></head><body>
 <header><div class="wrap top"><div class="brand"><svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#edbf7a"/><path stroke="#132b37" stroke-width="2" d="M7 7v18m6-18v18m6-18v18m6-18v18"/><path stroke="#132b37" stroke-width="5" d="M13 7v10m6-10v10"/></svg>Piano Adventures</div>
 <nav><button id="studio">Studio</button><button id="review">Review <span id="flags"></span></button><button id="library">Library</button></nav>
@@ -12,12 +13,13 @@
 <div id="notice" hidden></div>
 <section id="practice">
 <div class="controls card row">
-<button id="play" class="primary">▶ Start</button><button id="reset" title="Return to first selected bar" aria-label="Restart selection">↺</button>
+<button id="play" title="Start or pause (Space)" aria-keyshortcuts="Space" class="primary">▶ Start</button><button id="reset" title="Return to first selected bar" aria-label="Restart selection">↺</button>
 <select id="mode" aria-label="Practice mode"><option value="wait">Wait for notes</option><option value="along">Play along</option><option value="listen">Listen</option></select>
 <select id="hand" aria-label="Hand"><option value="both">Both hands</option><option value="rh">Right hand</option><option value="lh">Left hand</option></select>
 <label>Tempo <input id="bpm" type="number" min="30" max="220" value="72"> bpm</label>
 <label>Bars <input type="number" min="1" id="lo" value="1"> – <input type="number" id="hi" min="1" aria-label="Last bar"></label>
 <label><input id="loop" type="checkbox"> Loop</label><label><input id="metro" type="checkbox"> Click</label>
+<label id="leadLabel" hidden><input id="lead" type="checkbox" checked> Count-in</label>
 </div>
 <div class="card sheet">
 <div class="strip row"><strong id="bar"></strong><span class="r">● Right</span><span class="l">● Left</span><span id="scoreinfo"></span><label><input type="checkbox" id="labels"> Note names</label></div>
@@ -36,6 +38,8 @@
 <p><b>Reviewed piece</b> · Choose the returned ZIP or select Verified.musicxml and Verified.json together with the PDF.</p>
 <p><b>Raw scans</b> · Choose a scanner ZIP or select one or two scores and their optional summaries.</p>
 <label class="drop">ZIP, MusicXML, MXL, JSON or PDF<input id="files" type="file" multiple required accept=".zip,.musicxml,.xml,.mxl,.pdf,.json"></label>
-<p id="picked">HOMR is the primary scan when both engines are present.</p><p role="alert" id="error"></p>
+<p id="picked">HOMR is the primary scan when both engines are present.</p>
+<label>Raw PDF pages <select id="pdfLayout"><option value="auto">Auto (scanner metadata)</option><option value="full">Full PDF including covers</option><option value="subset">Selected pages only</option></select></label>
+<p role="alert" id="error"></p>
 <div class="row"><button type="button" id="cancel">Cancel</button><button class="primary" id="submit">Import locally</button></div></form></dialog>
 <div id="toast" role="status" hidden></div><script type="module" src="app.js"></script></body></html>

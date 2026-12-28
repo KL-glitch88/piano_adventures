@@ -62,11 +62,16 @@ export function renderScore(svgEl, piece, options = {}) {
   const width = Math.max(640, Math.min(1060, Math.round(containerWidth)));
   const measuresPerSystem = width < 720 ? 2 : width < 900 ? 3 : 4;
   const { num, den, beatsPerMeasure } = parseTimeSignature(piece.timeSignature);
-  const keyInfo = KEY_SIGNATURES[piece.keySignature] || KEY_SIGNATURES.C;
-  const numAccidentals = keyInfo.accidentals.length;
-
   const totalMeasures = piece.measures.length;
-  const numSystems = Math.max(1, Math.ceil(totalMeasures / measuresPerSystem));
+  const systems = [];
+  piece.measures.forEach((measure, i) => {
+    const key = measure.keySignature || piece.keySignature || 'C';
+    const last = systems.at(-1);
+    if (!last || last.count === measuresPerSystem || last.key !== key) {
+      systems.push({start: i, count: 1, key});
+    } else last.count++;
+  });
+  const numSystems = systems.length;
   const totalHeight = TOP_PADDING + numSystems * SYSTEM_HEIGHT + (numSystems - 1) * SYSTEM_MARGIN_Y + 46;
 
   svgEl.setAttribute('viewBox', `0 0 ${width} ${totalHeight}`);
@@ -83,14 +88,15 @@ export function renderScore(svgEl, piece, options = {}) {
   };
 
   const clefWidth = 42;
-  const keySigWidth = numAccidentals > 0 ? numAccidentals * 11 + 10 : 6;
   const timeSigWidth = 28;
 
   for (let sysIdx = 0; sysIdx < numSystems; sysIdx++) {
     const trebleTopY = TOP_PADDING + sysIdx * (SYSTEM_HEIGHT + SYSTEM_MARGIN_Y);
     const bassTopY = trebleTopY + STAFF_HEIGHT + GRAND_GAP;
-    const sysStartMeasure = sysIdx * measuresPerSystem;
-    const sysMeasureCount = Math.min(measuresPerSystem, totalMeasures - sysStartMeasure);
+    const {start:sysStartMeasure, count:sysMeasureCount, key} = systems[sysIdx];
+    const keyInfo = KEY_SIGNATURES[key] || KEY_SIGNATURES.C;
+    const numAccidentals = keyInfo.accidentals.length;
+    const keySigWidth = numAccidentals > 0 ? numAccidentals * 11 + 10 : 6;
 
     const headerWidth = clefWidth + keySigWidth + (sysIdx === 0 ? timeSigWidth : 0);
     const usableWidth = width - LEFT_MARGIN - RIGHT_MARGIN;
@@ -267,6 +273,7 @@ export function renderScore(svgEl, piece, options = {}) {
 
       hands.forEach(({ key, clef, staffTopY, enabled, color, mutedColor }) => {
         const events = measure[key] || [];
+        const accidentals = new Map();
         const fill = enabled ? color : mutedColor;
 
         events.forEach((ev, evIdx) => {
@@ -337,20 +344,15 @@ export function renderScore(svgEl, piece, options = {}) {
             pitches.forEach((p, i) => {
               const ny = ys[i];
 
-              // Accidental (only draw if not already implied by key sig, or always if explicit sharp/flat)
-              const inKeyAcc = keyInfo.accidentals.includes(p.letter);
-              if (p.acc === '#' && !(inKeyAcc && keyInfo.type === 'sharp')) {
+              // Accidentals last for one bar on one staff and octave.
+              const implied = keyInfo.accidentals.includes(p.letter)
+                ? (keyInfo.type === 'sharp' ? '#' : 'b') : '';
+              const prior = accidentals.get(p.diatonicIndex) ?? implied;
+              if (!ev.stop) accidentals.set(p.diatonicIndex, p.acc);
+              if (!ev.stop && prior !== p.acc) {
                 g.appendChild(el('text', {
                   x: nx - 15, y: ny + 4.5, 'font-size': 15, fill, 'font-family': 'serif',
-                }, '♯'));
-              } else if (p.acc === 'b' && !(inKeyAcc && keyInfo.type === 'flat')) {
-                g.appendChild(el('text', {
-                  x: nx - 15, y: ny + 4.5, 'font-size': 15, fill, 'font-family': 'serif',
-                }, '♭'));
-              } else if (p.acc === '' && inKeyAcc) {
-                g.appendChild(el('text', {
-                  x: nx - 15, y: ny + 4.5, 'font-size': 14, fill, 'font-family': 'serif',
-                }, '♮'));
+                }, p.acc === '#' ? '♯' : p.acc === 'b' ? '♭' : '♮'));
               }
 
               // Notehead ellipse

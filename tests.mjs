@@ -49,3 +49,37 @@ test('Review pairing rejects mismatches and surfaces unresolved issues',async()=
  meta.unresolved.push({bar:1,message:'Check fingering'})
  assert.equal((await validateReview(meta,score,file)).status,'partial')
 })
+
+import {keyFromFifths,KEY_SIGNATURES} from './music-utils.js'
+import {pdfPages} from './verification.js'
+test('Major and minor signatures use the same accidental order',()=>{
+ for(let i=-7;i<=7;i++){
+  const major=KEY_SIGNATURES[keyFromFifths(i)]
+  const minor=KEY_SIGNATURES[keyFromFifths(i,'minor')]
+  assert.equal(major.accidentals.length,Math.abs(i))
+  assert.deepEqual(major.accidentals,minor.accidentals)
+ }
+ assert.equal(keyFromFifths(-1,'minor'),'Dm')
+ assert.deepEqual(KEY_SIGNATURES[keyFromFifths(2)].accidentals,['F','C'])
+})
+test('Timed highlights skip missed notes and group rounded onsets',()=>{
+ const t=new Take([{at:0,midi:60},{at:4,midi:64},{at:4.0005,midi:67},{at:4.01,midi:69}])
+ const current=()=>t.group(t.upcoming(4)).map(n=>n.midi)
+ t.press(65,4,.15)
+ assert.deepEqual(current(),[64,67])
+ const wait=new Take(t.notes)
+ assert.ok(wait.press(67,4,null))
+ assert.equal(wait.press(69,4,null),undefined)
+ t.press(64,4,.15)
+ assert.deepEqual(current(),[67])
+ assert.equal(t.pending().midi,60)
+})
+test('Full PDF retains cover and gaps while scanner subsets use consecutive pages',()=>{
+ const pages=[{pdf_page:2},{pdf_page:5}]
+ const map=(...args)=>pdfPages(pages,...args).map(p=>p.pdf_page)
+ assert.deepEqual(map(),[2,5])
+ assert.deepEqual(map([2,5]),[1,2])
+ assert.deepEqual(map([2,3]),[2,5])
+ assert.deepEqual(map([2,5],'full'),[2,5])
+ assert.deepEqual(map(undefined,'subset'),[1,2])
+})

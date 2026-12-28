@@ -2,9 +2,9 @@ import {readScore,compare,range,Take,editPitch,exercise,hands} from './score.js'
 import {renderScore,getPlayheadCoords} from './score-renderer.js'
 import {MidiEngine} from './midi-engine.js'
 import {AudioEngine} from './audio-engine.js'
-import {midiToPitch} from './music-utils.js'
+import {midiToPitch,parsePitch} from './music-utils.js'
 import {extractXmlFromMxl} from './mxl.js'
-import {bundle,validateReview,label} from './verification.js'
+import {bundle,validateReview,label,pdfPages} from './verification.js'
 const $=id=>document.getElementById(id), put=(id,t)=>$(id).textContent=t
 function el(parent,tag,t,fn){
  const n=document.createElement(tag);n.textContent=t
@@ -67,7 +67,7 @@ function library(){
   el(d,'p',entry.bpm+' bpm · '+entry.history.length+' recent takes')
   if(entry.history.length)el(d,'p','Latest · '+entry.history[0])
   const row=el(d,'div','');row.className='row'
-  el(row,'button','Practise',()=>openBook(entry)).className='primary'
+  el(row,'button','Open studio',()=>openBook(entry)).className='primary'
   el(row,'button','Review',()=>openBook(entry,'review'))
   if(entry.id!=='demo')el(row,'button','Remove',()=>{
    if(!confirm('Remove '+entry.title+' from this browser?'))return
@@ -82,8 +82,9 @@ $('files').onchange=()=>put('picked',[...$('files').files].map(f=>f.name).join('
 $('form').onsubmit=async e=>{
  e.preventDefault();$('submit').disabled=true
  try{
-  const files=await bundle([...$('files').files]), scores=[],maps=[],pdfs=[]
-  let meta
+  const inputs=[...$('files').files]
+  const files=await bundle(inputs), scores=[],maps=[],pdfs=[]
+  let meta,selection
   for(const f of files){
    if(/\.pdf$/i.test(f.name)){
     if(!(await f.slice(0,5).text()).startsWith('%PDF-'))throw Error('Invalid PDF.')
@@ -91,6 +92,7 @@ $('form').onsubmit=async e=>{
    }
    if(/\.json$/i.test(f.name)){
     const j=JSON.parse(await f.text())
+    if(f.name.toLowerCase()==='differences.json'){if(inputs.length===1&&/\.zip$/i.test(inputs[0].name))selection=j.source_pdf_pages;continue}
     if(j.format||/^verified\.json$/i.test(f.name)){
      if(meta)throw Error('Choose only one verification report.')
      meta=j;continue
@@ -117,7 +119,7 @@ $('form').onsubmit=async e=>{
   const map=maps.find(j=>String(j.engine).toUpperCase()===first.engine)||maps[0]
   const item={id:crypto.randomUUID(),xml:first.xml,alt:second?.xml,primary:report?'Reviewed score':first.engine,secondary:second?.engine,
    title:p.title,bpm:p.bpm||second?.p.bpm||80,pdf:pdfs[0],pages:meta?.pages||map?.pages,seen:[],history:[],report,original: first.xml}
-  if(!meta&&item.pages&&/\.zip$/i.test($('files').files[0].name))item.pages=item.pages.map((p,i)=>({...p,pdf_page:i+1}))
+  if(!meta)item.pages=pdfPages(item.pages,selection,$('pdfLayout').value)
   books.unshift(item);persist(item);$('modal').close();openBook(item,report||second||p.issues.length?'review':'studio')
  }catch(err){put('error',err.message)}finally{$('submit').disabled=false}
 }
@@ -217,12 +219,24 @@ for(const tab of ['library','review','studio'])$(tab).onclick=()=>switchTo(tab)
 
 const audio=new AudioEngine(),keys=new Map()
 let position=0,take,playing=false,raf,last,click=-1,lo=0,hi=0,mode='wait',focusBar=-1,finishAt=0
+let counting=false,started=false
+function jump(i){
+ if(playing)return
+ $('lo').value=i+1
+ if(+$('hi').value<=i)$('hi').value=a.measures.length
+ reset()
+ if($('loop').checked){draw();seek()}
+}
 function draw(){
  const hand=$('hand').value
  layout=renderScore($('score'),a,{containerWidth:$('stage').clientWidth-10,showLabels:$('labels').checked,showRH:hand!=='lh',showLH:hand!=='rh',
  loopRange:$('loop').checked?{start:+$('lo').value-1,end:+$('hi').value-1}:null,
- onMeasureClick:i=>{stop();$('lo').value=i+1;if(+$('hi').value<=i)$('hi').value=a.measures.length;reset()},
- onNoteClick:info=>{stop();if(!info.event.rest)correct(info.event)}
+ onMeasureClick:jump,
+ onNoteClick:info=>{
+  if(playing)return
+  jump(info.measureIndex)
+  for(const p of info.event.pitches)audio.playNote(parsePitch(p).midi,.55)
+ }
  })
  for(const m of a.measures)for(const h of hands)for(const e of m[h])if(e.stop){
   const group=layout.noteElements.get(e.id)
@@ -250,14 +264,20 @@ function seek(){
 }
 function stop(){
  if(playing)audio.silence()
+ if(counting){counting=false;put('prompt','Count-in cancelled')}
  cancelAnimationFrame(raf);playing=false;put('play','▶ Start')
- for(const id of ['hand','mode','lo','hi','bpm','loop','labels'])$(id).disabled=false
+ for(const id of ['hand','mode','lo','hi','bpm','loop','labels','lead'])$(id).disabled=false
+}
+function highlight(next){
+ for(const k of keys.values())k.classList.remove('lh','rh')
+ take.next=next
+ const group=take.group(next)
+ for(const n of group)keys.get(n.midi)?.classList.add(n.hand)
+ return group
 }
 function feedback(){
- for(const k of keys.values())k.classList.remove('lh','rh')
- const next=take.pending()
- const group=next?take.notes.filter(n=>!n.hit&&Math.abs(n.at-next.at)<.001):[]
- for(const n of group)keys.get(n.midi)?.classList.add(n.hand)
+ const next=mode==='wait'?take.pending():take.upcoming(position)
+ const group=highlight(next)
  if(mode==='wait'&&next){
   position=next.at;seek()
   const sc=$('scroll'),xs=group.map(n=>keys.get(n.midi).offsetLeft)
@@ -268,7 +288,8 @@ function feedback(){
  put('stats',mode==='listen'?'':s.hits+' / '+s.total+' notes  ·  '+s.extra+' extra')
 }
 function reset(){
- stop();mode=$('mode').value
+ stop();started=false;mode=$('mode').value
+ $('leadLabel').hidden=mode!=='along'
  const count=a.measures.length
  lo=Math.min(count-1,Math.max(0,Math.round(+$('lo').value)-1))
  hi=Math.min(count,Math.max(lo+1,Math.round(+$('hi').value)||count))
@@ -279,16 +300,36 @@ function reset(){
  $('metro').disabled=mode==='wait'
  feedback();seek()
 }
-function start(){
- if(playing){stop();put('play','▶ Resume');return}
+function start(looping=false){
+ if(playing){stop();if(started)put('play','▶ Resume');return}
  if(a.measures.slice(lo,hi).some(m=>hands.some(h=>m[h].some(n=>n.beat<-.001||n.beat+n.duration>a.size+.001)))){
   notify('Notes exceed the meter. Review the time signature before playing.');return
  }
  if(finishAt||!take)reset()
  if(!take.notes.length){notify('No playable notes for this hand in the selected bars.');return}
  audio.ensureContext();playing=true;put('play','Ⅱ Pause')
- for(const id of ['hand','mode','lo','hi','bpm','loop','labels'])$(id).disabled=true
+ for(const id of ['hand','mode','lo','hi','bpm','loop','labels','lead'])$(id).disabled=true
  last=performance.now()
+ if(mode==='along'&&!started&&!looping&&$('lead').checked){
+  const [beats,unit]=a.timeSignature.split('/').map(Number)
+  const interval=60000/book.bpm*4/unit,origin=last
+  let prior=-1
+  counting=true
+  function count(now){
+   const beat=Math.max(0,Math.floor((now-origin)/interval))
+   if(beat>=beats){
+    counting=false;started=true;last=origin+interval*beats
+    feedback();tick(now);return
+   }
+   if(beat!==prior){
+    prior=beat;audio.playMetronomeClick(!beat)
+    put('prompt','Count-in · '+(beat+1)+' / '+beats)
+   }
+   raf=requestAnimationFrame(count)
+  }
+  count(origin);return
+ }
+ started=true
  if(mode!=='wait')raf=requestAnimationFrame(tick)
  else feedback()
 }
@@ -302,7 +343,7 @@ function finish(){
   book.history.unshift($('mode').selectedOptions[0].text+' · bars '+(lo+1)+'–'+hi+' · '+book.bpm+' bpm · '+msg)
   book.history.length=Math.min(book.history.length,20);persist(book)
  }else put('prompt','Playback complete')
- if($('loop').checked){reset();start()}
+ if($('loop').checked){reset();start(true)}
 }
 function tick(now){
  if(!playing)return
@@ -326,12 +367,8 @@ function tick(now){
   }
  }
  if(mode==='along'){
-  const upcoming=take.notes.find(n=>!n.hit&&n.at>=position-.1)
-  if(upcoming!==take.next){
-   take.next=upcoming
-   for(const k of keys.values())k.classList.remove('lh','rh')
-   if(upcoming)for(const n of take.notes)if(n.at===upcoming.at&&!n.hit)keys.get(n.midi)?.classList.add(n.hand)
-  }
+  const upcoming=take.upcoming(position)
+  if(upcoming!==take.next)highlight(upcoming)
  }
  raf=requestAnimationFrame(tick)
 }
@@ -341,8 +378,8 @@ function press(midi,touch=false){
  if(!k)return
  if(touch)audio.playNote(midi,.55)
  k.classList.add('down')
- if(!playing||mode==='listen')return
- const match=take.press(midi,position,mode==='wait'?.0001:Math.min(.34,book.bpm*.15/60))
+ if(!playing||counting||mode==='listen')return
+ const match=take.press(midi,position,mode==='wait'?null:Math.min(.34,book.bpm*.15/60))
  if(!match)k.classList.add('wrong')
  else for(const id of match.ids)layout.noteElements.get(id)?.classList.add('hit')
  feedback()
@@ -362,7 +399,13 @@ for(let i=21,w=0;i<=108;i++){
 }
 const midi=new MidiEngine({onNoteOn:n=>press(n),onNoteOff:release,onStatusChange:s=>put('device',s.message)})
 $('midi').onclick=()=>midi.connect()
-$('play').onclick=start;$('reset').onclick=reset
+document.addEventListener('keydown',e=>{
+ if(e.code!=='Space'||view!=='studio'||$('modal').open||e.altKey||e.metaKey||e.ctrlKey||e.target.isContentEditable)return
+ if(e.target.closest('input,select,textarea,a,button:not(#play)'))return
+ e.preventDefault()
+ if(!e.repeat)start()
+})
+$('play').onclick=()=>start();$('reset').onclick=reset
 $('bpm').onchange=()=>{book.bpm=Math.min(220,Math.max(30,Math.round(+$('bpm').value)||80));$('bpm').value=book.bpm;persist(book)}
 for(const id of ['mode','lo','hi','loop','hand','labels'])$(id).onchange=()=>{reset();draw();focusBar=-1;seek();$('metro').disabled=mode==='wait'}
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&playing)stop()})
