@@ -117,7 +117,7 @@ summary{color:var(--teal);cursor:pointer;font-weight:600}details li{margin:4px 0
  #leadLabel{order:-2}
 }
 
-#result{padding:0;max-height:94dvh;border:0;text-align:center}
+#result{padding:0;max-height:94dvh;overflow-x:hidden;overflow-y:auto;border:0;text-align:center}
 #result::backdrop{background:#0a2639a6}
 .award{background:radial-gradient(ellipse at bottom,#236659,#132f3b 85%);color:white;padding:20px 8px}
 .award small{color:#cce6dd;letter-spacing:1px}
