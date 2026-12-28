@@ -1,7 +1,7 @@
 import {clefSummary} from './clefs.js'
 import {selection,barLabel,parseBars} from './bar-selection.js'
 import {setupSound} from './sound.js'
-import {readScore,compare,guideHand,Take,gradeTake,ranks,playWindowMs,editPitch,exercise,hands} from './score.js'
+import {readScore,compare,guideHand,Take,gradeWait,gems,gradeTake,ranks,playWindowMs,editPitch,exercise,hands} from './score.js'
 import {renderScore,getPlayheadCoords} from './score-renderer.js'
 import {MidiEngine} from './midi-engine.js'
 import {AudioEngine} from './audio-engine.js'
@@ -458,7 +458,7 @@ function feedback(){
  }
  put('prompt',mode==='listen'?'Listen to the selected bars':mode==='wait'?'Next   '+group.map(n=>midiToPitch(n.midi)).join(' + '):'Follow the gold line')
  const s=take.stats()
- put('stats',mode==='listen'?'':s.hits+' / '+s.total+' notes  ·  '+s.extra+(mode==='along'?' unmatched':' extra'))
+ put('stats',mode==='listen'?'':s.hits+' / '+s.total+' notes  ·  '+s.extra+(mode==='along'?' unmatched':' wrong'))
 }
 let guideNotes=[],guideIndex=0
 try{
@@ -481,6 +481,7 @@ function guideSettings(save=false){
 $('guideVolume').oninput=()=>guideSettings(true)
 $('guide').onchange=()=>{reset();guideSettings(true)}
 function reset(){
+ $('lastGem').hidden=true
  stop();started=false;mode=$('mode').value
  $('guidePanel').hidden=$('leadLabel').hidden=mode!=='along'
  take=new Take(passage.notes($('hand').value));position=0;click=-1;focusBar=-1;finishAt=0
@@ -550,17 +551,42 @@ async function start(looping=false){
  if(mode!=='wait')raf=requestAnimationFrame(tick)
  else feedback()
 }
+function showWaitGrade(g){
+ put('takeInfo','WAIT FOR NOTES  ·  '+(chosen.length===1?'BAR ':'BARS ')+passage.label)
+ $('gem').style.color=g.color
+ put('solved',g.total)
+ put('mistakes',g.wrong)
+ const fewer=g.next?g.wrong-g.next.limit:0
+ put('goal',g.next?'You finished! Try for '+g.next.name+' with '+fewer+' fewer '+(fewer===1?'mistake':'mistakes')+' next time.':
+  'Every note was right! Can you earn two Diamonds in a row?')
+ for(const [i,gem] of gems.entries()){
+  const row=el($('levels'),'div','')
+  el(row,'b',(5-i)+'★ '+gem.name)
+  const from=i?gems[i-1].limit+1:0
+  el(row,'span',(i===0?'0':Number.isFinite(gem.limit)?from+'–'+gem.limit:from+'+')+' wrong')
+ }
+}
+function showGrade(g){
+ const waiting=mode==='wait'
+ $('result').classList.toggle('waitAward',waiting)
+ $('levels').replaceChildren()
+ if(waiting)showWaitGrade(g)
+ else showAlongGrade(g)
+ put('stars','★'.repeat(g.stars))
+ el($('stars'),'span','☆'.repeat(5-g.stars))
+ $('stars').setAttribute('aria-label',g.stars+' out of 5 stars')
+ put('rank',g.name)
+ $('rubric').open=false
+ $('result').showModal()
+ $('result').scrollTop=0
+}
+function showAlongGrade(g){
 for(const [i,r] of ranks.entries()){
  const row=el($('levels'),'div','')
  el(row,'b',(ranks.length-i)+'★ '+r.name)
  el(row,'span',(r.accuracy?r.accuracy+'%+':'1+ hit')+' · ≤ '+r.ms+' ms')
 }
-function showGrade(g){
  put('takeInfo','PLAY ALONG  ·  BARS '+passage.label+'  ·  '+book.bpm+' BPM')
- put('stars','★'.repeat(g.stars))
- el($('stars'),'span','☆'.repeat(5-g.stars))
- $('stars').setAttribute('aria-label',g.stars+' out of 5 stars')
- put('rank',g.name)
  put('accuracy',g.accuracy+'%')
  put('timing',g.mean===null?'—':g.mean+' ms')
  put('correct',g.hits+'/'+g.total)
@@ -572,8 +598,6 @@ function showGrade(g){
  put('goal',!g.hits?'Try one hand at a slower tempo. Land one note to earn your first star!':
   !next?'Five stars! Every note was right. Can you do it twice in a row?':
   'Aim for '+target.join(' and ')+' to earn '+next.name+'!')
- $('rubric').open=false
- $('result').showModal()
 }
 $('resultDone').onclick=()=>$('result').close()
 $('again').onclick=()=>{$('result').close();start()}
@@ -581,19 +605,26 @@ function finish(){
  stop();finishAt=1
  let loopGrade
  if(mode!=='listen'){
-  const s=take.stats()
-  const g=mode==='along'?gradeTake(take,book.bpm):null
-  const msg=g?g.name+' · '+g.accuracy+'% · '+g.hits+'/'+g.total+' notes · '+g.missed+' missed · '+g.wrong+' wrong · '+g.extra+' extra'+(g.mean===null?'':' · '+g.mean+' ms avg'):
-   s.percent+'% · '+s.hits+'/'+s.total+' notes · '+(s.total-s.hits)+' missed · '+s.extra+' extra'
-  if(g){
-   if($('loop').checked)loopGrade='★'.repeat(g.stars)+' '+g.name+' · '+g.accuracy+'%'+(g.mean===null?'':' · '+g.mean+' ms')
-   else showGrade(g)
-  }
+  const waiting=mode==='wait'
+  const g=waiting?gradeWait(take):gradeTake(take,book.bpm)
+  const msg=waiting?g.name+' · '+g.total+' notes · '+g.wrong+' wrong':
+   g.name+' · '+g.accuracy+'% · '+g.hits+'/'+g.total+' notes · '+g.missed+' missed · '+g.wrong+' wrong · '+g.extra+' extra'+(g.mean===null?'':' · '+g.mean+' ms avg')
+  if($('loop').checked){
+   const badge='★'.repeat(g.stars)+' '+g.name
+   loopGrade=waiting?badge+' · '+g.wrong+' wrong':badge+' · '+g.accuracy+'%'+(g.mean===null?'':' · '+g.mean+' ms')
+  }else showGrade(g)
   put('stats',msg);put('prompt','Take complete')
-  book.history.unshift($('mode').selectedOptions[0].text+' · bars '+passage.label+' · '+book.bpm+' bpm · '+msg)
+  const tempo=waiting?'':' · '+book.bpm+' bpm'
+  book.history.unshift($('mode').selectedOptions[0].text+' · bars '+passage.label+tempo+' · '+msg)
   book.history.length=Math.min(book.history.length,20);persist(book)
  }else put('prompt','Playback complete')
- if($('loop').checked){reset();start(true);if(loopGrade)put('guideHint',loopGrade)}
+ if($('loop').checked){
+  reset();start(true)
+  if(mode==='wait'){
+   put('lastGem',loopGrade)
+   $('lastGem').hidden=false
+  }else if(loopGrade)put('guideHint',loopGrade)
+ }
 }
 function tick(now){
  if(!playing)return

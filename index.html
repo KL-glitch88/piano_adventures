@@ -50,7 +50,7 @@
 </div>
 </div>
 <div id="stage"><div id="paper"><svg id="score"></svg><div id="cursor"></div></div></div>
-<div class="row strip"><span id="prompt"></span><b id="stats"></b></div>
+<div class="row strip"><span id="prompt"></span><span id="lastGem" hidden></span><b id="stats"></b></div>
 </div>
 <div class="keys"><div class="row"><small>88 KEYS</small><span id="device">Tap a key or connect a piano</span><button id="midi">Connect MIDI</button></div><div id="scroll"><div id="keyboard"></div></div></div>
 </section>
@@ -74,17 +74,29 @@
 <dialog id="result" aria-labelledby="rank">
  <div class="award">
   <small id="takeInfo"></small>
+  <svg id="gem" viewBox="0 0 108 78" width="94" height="68" aria-hidden="true">
+   <path fill="currentColor" d="M27 7H81L100 30 54 74 8 30Z"/>
+   <path fill="#fff" opacity=".55" d="M27 7H81L54 30Z"/>
+   <path fill="#fff" opacity=".75" d="M8 30 27 7 36 30Z"/>
+   <path fill="#fff" opacity=".25" d="M36 30 54 7 72 30Z"/>
+   <path fill="#0b2148" opacity=".28" d="M8 30H36L54 74ZM81 7 100 30H72Z"/>
+   <path fill="#0b2148" opacity=".48" d="M72 30H100L54 74Z"/>
+   <path fill="none" stroke="#fff" opacity=".65" d="M27 7H81L100 30 54 74 8 30ZM8 30H100M27 7 54 74 81 7"/>
+   <path fill="#fff" d="M26 1 29 13 41 16 29 19 26 31 23 19 11 16 23 13ZM95 39 97 46 104 48 97 50 95 57 93 50 86 48 93 46Z"/>
+  </svg>
   <div id="stars" role="img"></div>
   <h2 id="rank"></h2>
  </div>
  <div class="report">
-  <div class="metrics"><div><b id="accuracy"></b>Note accuracy</div><div><b id="timing"></b>Average timing error</div></div>
-  <div class="breakdown"><div><b id="correct"></b>Correct</div><div><b id="missed"></b>Missed</div><div><b id="wrong"></b>Wrong</div><div><b id="extra"></b>Extra</div></div>
+  <div class="metrics" id="waitMetrics"><div><b id="solved"></b>Notes completed</div><div><b id="mistakes"></b>Wrong notes</div></div>
+  <div class="metrics alongOnly"><div><b id="accuracy"></b>Note accuracy</div><div><b id="timing"></b>Average timing error</div></div>
+  <div class="breakdown alongOnly"><div><b id="correct"></b>Correct</div><div><b id="missed"></b>Missed</div><div><b id="wrong"></b>Wrong</div><div><b id="extra"></b>Extra</div></div>
   <p id="goal"></p>
   <details id="rubric"><summary>How to earn stars</summary>
    <div id="levels"></div>
-   <p>Accuracy is correct notes divided by expected notes plus extra presses. A wrong key in place of a note counts once. A corrected mistake counts as an extra press.</p>
-   <p>Timing averages how early or late each correct note was. Both count equally. A key must be within 350 ms of its target. One press earns at most one note.</p>
+   <p id="waitHelp">Take your time. Only wrong key presses count, including repeating a note you already played in a chord. You can play chord notes in any order.</p>
+   <p class="alongOnly">Accuracy is correct notes divided by expected notes plus extra presses. A wrong key in place of a note counts once. A corrected mistake counts as an extra press.</p>
+   <p class="alongOnly">Timing averages how early or late each correct note was. Both count equally. A key must be within 350 ms of its target. One press earns at most one note.</p>
   </details>
   <div class="row"><button id="resultDone">Done</button><button class="primary" id="again">▶ Try again</button></div>
  </div>

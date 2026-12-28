@@ -249,3 +249,18 @@ export function applyOctaves(measures,size,marks){
   }
  }
 }
+
+// Wait for Notes always requires completion. Only unmatched presses cost stars.
+export const gems=[
+ {name:'Diamond',limit:0,color:'#81eaff'},
+ {name:'Ruby',limit:2,color:'#ff5077'},
+ {name:'Sapphire',limit:5,color:'#739bff'},
+ {name:'Emerald',limit:9,color:'#36e4a2'},
+ {name:'Amber',limit:Infinity,color:'#ffb639'}
+]
+export function gradeWait(take){
+ if(!take.notes.length||take.pending())return null
+ const wrong=take.wrong
+ const index=gems.findIndex(g=>wrong<=g.limit)
+ return {...gems[index],stars:gems.length-index,wrong,total:take.notes.length,next:gems[index-1]}
+}

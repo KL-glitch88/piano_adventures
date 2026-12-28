@@ -249,3 +249,24 @@ test('Listen removes gaps and retains the original time map for selected bars',(
  for(const beat of [0,2,3.9,4,5.1,8])assert.ok(Math.abs(plan.beat(plan.time(beat))-beat)<1e-6)
  assert.ok(Math.abs(plan.time(8)-8)<1e-6)
 })
+
+import {gradeWait,gems} from './score.js'
+test('Wait awards count only mistakes and require a completed take',()=>{
+ assert.equal(gradeWait(new Take([])),null)
+ for(const [wrong,name,stars] of [[0,'Diamond',5],[1,'Ruby',4],[2,'Ruby',4],[3,'Sapphire',3],[5,'Sapphire',3],[6,'Emerald',2],[9,'Emerald',2],[10,'Amber',1],[30,'Amber',1]]){
+  for(const count of [1,32]){
+   const t=new Take(Array.from({length:count},(_,at)=>({at,midi:60})))
+   for(let i=0;i<wrong;i++)t.press(61,0,null)
+   assert.equal(gradeWait(t),null)
+   for(let i=0;i<count;i++)t.press(60,i,null)
+   const g=gradeWait(t)
+   assert.deepEqual([g.name,g.stars,g.wrong],[name,stars,wrong])
+  }
+ }
+})
+test('Wait accepts chord notes in any order and counts a duplicate once',()=>{
+ const t=new Take([60,64,67].map(midi=>({at:0,midi})))
+ for(const key of [67,60,60,64])t.press(key,0,null)
+ assert.equal(gradeWait(t).wrong,1)
+ assert.equal(gradeWait(t).name,gems[1].name)
+})

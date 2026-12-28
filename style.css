@@ -201,3 +201,18 @@ body.reading :is(header,#work>.heading,#notice,.keys){display:none}
  #barGrid{max-height:27dvh}
  #barPicker button{padding-block:5px}
 }
+
+#result:not(.waitAward) :is(#gem,#waitMetrics,#waitHelp),#result.waitAward .alongOnly{display:none}
+.waitAward .award{background:radial-gradient(ellipse at center,#354a79,#17263e 85%)}
+#gem{display:block;margin:10px auto 0;filter:drop-shadow(0 4px 9px #0b183f99)}
+.waitAward #stars{margin:0}
+#lastGem{color:#83500a;background:#fff1cc;border-radius:8px;padding:3px 8px;font-weight:600}
+@media(prefers-reduced-motion:no-preference){
+ #result[open] #gem{animation:earn .55s ease-out}
+}
+@media(max-height:520px){
+ .waitAward .award{padding:8px}
+ #gem{height:40px;margin:2px auto}
+ .waitAward #stars,.waitAward #rank{font-size:24px}
+ .waitAward .report{padding:10px}
+}
