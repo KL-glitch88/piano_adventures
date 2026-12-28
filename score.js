@@ -125,14 +125,19 @@ export function guideHand(choice,practice){
  return practice==='rh'?'lh':practice==='lh'?'rh':'both'
 }
 export class Take{
- constructor(notes){this.notes=notes.map(n=>({...n}));this.wrong=0}
+ constructor(notes){this.notes=notes.map(n=>({...n}));this.wrong=0;this.unmatched=[]}
  pending(){return this.notes.find(n=>!n.hit)}
  upcoming(position){return this.notes.find(n=>!n.hit&&n.at>=position-.1)}
  group(next){return next?this.notes.filter(n=>!n.hit&&close(n.at,next.at)):[]}
  press(midi,beat,window){
-  const n=this.notes.filter(n=>!n.hit&&n.midi===midi&&(window===null?close(n.at,beat):Math.abs(n.at-beat)<=window))
-   .sort((x,y)=>Math.abs(x.at-beat)-Math.abs(y.at-beat))[0]
-  if(!n){this.wrong++;return}
+  const n=this.notes.filter(n=>(window!==null||!n.hit)&&n.midi===midi&&(window===null?close(n.at,beat):Math.abs(n.at-beat)<=window+1e-9))
+   .sort((x,y)=>Math.abs(x.at-beat)-Math.abs(y.at-beat)||Number(!!x.hit)-Number(!!y.hit))[0]
+  // A second tap on an already matched onset cannot claim a later repeat.
+  if(!n||n.hit){
+   this.wrong++
+   if(window!==null)this.unmatched.push({beat,midi,duplicate:!!n})
+   return
+  }
   n.hit=true;n.delta=beat-n.at;return n
  }
  stats(){
@@ -165,4 +170,38 @@ export function exercise(){
   return '<measure number="'+(i+1)+'">'+(i?'':'<attributes><divisions>1</divisions><time><beats>4</beats><beat-type>4</beat-type></time><staves>2</staves><clef number="1"><sign>G</sign><line>2</line></clef><clef number="2"><sign>F</sign><line>4</line></clef></attributes>')+notes(1,rh)+'<backup><duration>4</duration></backup>'+notes(2,rh.map(k=>k-12))+'</measure>'
  })
  return '<score-partwise version="4.0"><work><work-title>Five-finger warm-up</work-title></work><part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list><part id="P1">'+bars.join('')+'</part></score-partwise>'
+}
+
+export const playWindowMs=350
+export const ranks=[
+ {name:'Master',accuracy:100,ms:75},
+ {name:'Expert',accuracy:90,ms:150},
+ {name:'Rising Star',accuracy:75,ms:225},
+ {name:'Explorer',accuracy:50,ms:300},
+ {name:'Starter',accuracy:0,ms:playWindowMs}
+]
+export function gradeTake(take,bpm){
+ const msPerBeat=60000/bpm
+ const hits=take.notes.filter(n=>n.hit)
+ const gaps=take.notes.filter(n=>!n.hit)
+ // Pair a wrong pitch with one unplayed target. Corrections and duplicate taps are extras.
+ const paired=new Set()
+ for(const {beat,midi,duplicate} of take.unmatched){
+  if(duplicate)continue
+  let closest,dist=playWindowMs+1e-6
+  for(const n of gaps){
+   if(n.at>beat+playWindowMs/msPerBeat+1e-9)break
+   const d=Math.abs(beat-n.at)*msPerBeat
+   if(d<dist&&midi!==n.midi&&!paired.has(n)){closest=n;dist=d}
+  }
+  if(closest)paired.add(closest)
+ }
+ const wrong=paired.size,extra=take.unmatched.length-wrong,missed=gaps.length-wrong
+ const total=take.notes.length
+ const accuracy=100*hits.length/Math.max(1,total+extra)
+ const mean=hits.length?hits.reduce((sum,n)=>sum+Math.abs(n.delta)*msPerBeat,0)/hits.length:null
+ const level=mean===null?-1:ranks.findIndex(r=>accuracy>=r.accuracy&&mean<=r.ms+1e-6)
+ const stars=level<0?0:ranks.length-level
+ return {hits:hits.length,total,missed,wrong,extra,accuracy:Math.floor(accuracy*10)/10,
+  mean:mean===null?null:Math.ceil(mean-1e-6)||0,stars,name:ranks[level]?.name??'Try again'}
 }

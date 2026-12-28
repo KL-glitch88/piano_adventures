@@ -50,6 +50,24 @@
 </section></section>
 <section id="shelf" hidden><div class="heading"><div><small>LOCAL COLLECTION</small><h1>Music library</h1>Stored in this browser. Export edits before clearing site data.</div></div><div id="books"></div></section>
 </main>
+<dialog id="result" aria-labelledby="rank">
+ <div class="award">
+  <small id="takeInfo"></small>
+  <div id="stars" role="img"></div>
+  <h2 id="rank"></h2>
+ </div>
+ <div class="report">
+  <div class="metrics"><div><b id="accuracy"></b>Note accuracy</div><div><b id="timing"></b>Average timing error</div></div>
+  <div class="breakdown"><div><b id="correct"></b>Correct</div><div><b id="missed"></b>Missed</div><div><b id="wrong"></b>Wrong</div><div><b id="extra"></b>Extra</div></div>
+  <p id="goal"></p>
+  <details id="rubric"><summary>How to earn stars</summary>
+   <div id="levels"></div>
+   <p>Accuracy is correct notes divided by expected notes plus extra presses. A wrong key in place of a note counts once. A corrected mistake counts as an extra press.</p>
+   <p>Timing averages how early or late each correct note was. Both count equally. A key must be within 350 ms of its target. One press earns at most one note.</p>
+  </details>
+  <div class="row"><button id="resultDone">Done</button><button class="primary" id="again">▶ Try again</button></div>
+ </div>
+</dialog>
 <dialog id="modal"><form id="form"><small>ADD TO LIBRARY</small><h2>Import a score</h2>
 <p><b>Reviewed piece</b> · Choose the returned ZIP or select Verified.musicxml and Verified.json together with the PDF.</p>
 <p><b>Raw scans</b> · Choose a scanner ZIP or select one or two scores and their optional summaries.</p>

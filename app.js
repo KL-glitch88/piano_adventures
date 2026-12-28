@@ -1,7 +1,7 @@
 import {clefSummary} from './clefs.js'
 import {performancePlan} from './performance.js'
 import {setupSound} from './sound.js'
-import {readScore,compare,range,guideHand,Take,editPitch,exercise,hands} from './score.js'
+import {readScore,compare,range,guideHand,Take,gradeTake,ranks,playWindowMs,editPitch,exercise,hands} from './score.js'
 import {renderScore,getPlayheadCoords} from './score-renderer.js'
 import {MidiEngine} from './midi-engine.js'
 import {AudioEngine} from './audio-engine.js'
@@ -223,7 +223,7 @@ for(const tab of ['library','review','studio'])$(tab).onclick=()=>switchTo(tab)
 
 const audio=new AudioEngine(),keys=new Map()
 let position=0,take,playing=false,raf,last,click=-1,lo=0,hi=0,mode='wait',focusBar=-1,finishAt=0
-let counting=false,started=false
+let counting=false,preparing=false,started=false
 function jump(i){
  if(playing)return
  $('lo').value=i+1
@@ -267,7 +267,7 @@ function seek(){
  if(where.x<stage.scrollLeft||where.x>stage.scrollLeft+stage.clientWidth-40)stage.scrollLeft=Math.max(0,where.x-110)
 }
 function stop(){
- generation++;audio.silence();midi.panic()
+ generation++;preparing=false;audio.silence();midi.panic()
  if(counting){counting=false;put('prompt','Count-in cancelled')}
  cancelAnimationFrame(raf);playing=false;put('play','▶ Start')
  for(const id of ['hand','mode','lo','hi','bpm','loop','labels','lead','guide'])$(id).disabled=false
@@ -289,7 +289,7 @@ function feedback(){
  }
  put('prompt',mode==='listen'?'Listen to the selected bars':mode==='wait'?'Next   '+group.map(n=>midiToPitch(n.midi)).join(' + '):'Follow the gold line')
  const s=take.stats()
- put('stats',mode==='listen'?'':s.hits+' / '+s.total+' notes  ·  '+s.extra+' extra')
+ put('stats',mode==='listen'?'':s.hits+' / '+s.total+' notes  ·  '+s.extra+(mode==='along'?' unmatched':' extra'))
 }
 let guideNotes=[],guideIndex=0
 try{
@@ -351,12 +351,12 @@ async function start(looping=false){
   else guideIndex=0
   const samples=localSamples()
   if(samples){
-   put('prompt','Preparing Acoustic Grand…')
+   preparing=true;put('prompt','Preparing Acoustic Grand…')
    const first=samples.filter(n=>(listen?n.off:n.at+n.len)>position&&n.at<position+12)
    const warm=audio.grand.warm(audio.ctx,first,audio.settings.layers)
    await Promise.race([warm,new Promise(resolve=>setTimeout(resolve,1800))])
    if(run!==generation)return
-   feedback()
+   preparing=false;feedback()
    if(audio.grand.failed.size)notify('Some samples unavailable. Using the closest available sound.')
   }
   if(listen)for(const n of take.notes)if(n.off>position)n.sounded=false
@@ -385,23 +385,64 @@ async function start(looping=false){
  if(mode!=='wait')raf=requestAnimationFrame(tick)
  else feedback()
 }
+for(const [i,r] of ranks.entries()){
+ const row=el($('levels'),'div','')
+ el(row,'b',(ranks.length-i)+'★ '+r.name)
+ el(row,'span',(r.accuracy?r.accuracy+'%+':'1+ hit')+' · ≤ '+r.ms+' ms')
+}
+function showGrade(g){
+ put('takeInfo','PLAY ALONG  ·  BARS '+(lo+1)+'–'+hi+'  ·  '+book.bpm+' BPM')
+ put('stars','★'.repeat(g.stars))
+ el($('stars'),'span','☆'.repeat(5-g.stars))
+ $('stars').setAttribute('aria-label',g.stars+' out of 5 stars')
+ put('rank',g.name)
+ put('accuracy',g.accuracy+'%')
+ put('timing',g.mean===null?'—':g.mean+' ms')
+ put('correct',g.hits+'/'+g.total)
+ for(const key of ['missed','wrong','extra'])put(key,g[key])
+ const next=ranks[4-g.stars]
+ const target=[]
+ if(next&&g.accuracy<next.accuracy)target.push(next.accuracy+'% accuracy')
+ if(next&&g.mean>next.ms)target.push('average timing within '+next.ms+' ms')
+ put('goal',!g.hits?'Try one hand at a slower tempo. Land one note to earn your first star!':
+  !next?'Five stars! Every note was right. Can you do it twice in a row?':
+  'Aim for '+target.join(' and ')+' to earn '+next.name+'!')
+ $('rubric').open=false
+ $('result').showModal()
+}
+$('resultDone').onclick=()=>$('result').close()
+$('again').onclick=()=>{$('result').close();start()}
 function finish(){
  stop();finishAt=1
+ let loopGrade
  if(mode!=='listen'){
-  const s=take.stats(),hits=take.notes.filter(n=>n.hit)
-  const timing=mode==='along'&&hits.length?' · '+Math.round(hits.reduce((sum,n)=>sum+Math.abs(n.delta),0)*60000/book.bpm/hits.length)+' ms mean timing error':''
-  const msg=s.percent+'% · '+s.hits+'/'+s.total+' notes · '+(s.total-s.hits)+' missed · '+s.extra+' extra'+timing
+  const s=take.stats()
+  const g=mode==='along'?gradeTake(take,book.bpm):null
+  const msg=g?g.name+' · '+g.accuracy+'% · '+g.hits+'/'+g.total+' notes · '+g.missed+' missed · '+g.wrong+' wrong · '+g.extra+' extra'+(g.mean===null?'':' · '+g.mean+' ms avg'):
+   s.percent+'% · '+s.hits+'/'+s.total+' notes · '+(s.total-s.hits)+' missed · '+s.extra+' extra'
+  if(g){
+   if($('loop').checked)loopGrade='★'.repeat(g.stars)+' '+g.name+' · '+g.accuracy+'%'+(g.mean===null?'':' · '+g.mean+' ms')
+   else showGrade(g)
+  }
   put('stats',msg);put('prompt','Take complete')
   book.history.unshift($('mode').selectedOptions[0].text+' · bars '+(lo+1)+'–'+hi+' · '+book.bpm+' bpm · '+msg)
   book.history.length=Math.min(book.history.length,20);persist(book)
  }else put('prompt','Playback complete')
- if($('loop').checked){reset();start(true)}
+ if($('loop').checked){reset();start(true);if(loopGrade)put('guideHint',loopGrade)}
 }
 function tick(now){
  if(!playing)return
  const delta=Math.max(0,now-last)*book.bpm/60000;last=now
  position=mode==='listen'?plan.beat(plan.time(position)+delta):position+delta
- if(position>=hi*a.size){finish();return}
+ const end=hi*a.size
+ if(position>=end){
+  // Allow the final attack its full window without stretching loop tempo.
+  const finalBeat=take.notes.at(-1).at
+  if(mode==='along'&&!$('loop').checked&&position<finalBeat+playWindowMs*book.bpm/60000){
+   raf=requestAnimationFrame(tick);return
+  }
+  finish();return
+ }
  seek()
  if(Math.floor(position)!==click){
   click=Math.floor(position)
@@ -446,8 +487,9 @@ function press(midi,touch=false){
  if(!k)return
  if(touch)previewKey(midi)
  k.classList.add('down')
- if(!playing||counting||mode==='listen')return
- const match=take.press(midi,position,mode==='wait'?null:Math.min(.34,book.bpm*.15/60))
+ if(!playing||preparing||counting||mode==='listen'||(mode==='along'&&!started))return
+ const beat=mode==='along'?position+Math.max(0,performance.now()-last)*book.bpm/60000:position
+ const match=take.press(midi,beat,mode==='wait'?null:playWindowMs*book.bpm/60000)
  if(!match)k.classList.add('wrong')
  else for(const id of match.ids)layout.noteElements.get(id)?.classList.add('hit')
  feedback()

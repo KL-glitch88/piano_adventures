@@ -1,7 +1,7 @@
 // Run with node --test tests.mjs (Node 22+).
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {Take,range,guideHand} from './score.js'
+import {Take,range,guideHand,gradeTake} from './score.js'
 import {parsePitch,midiToPitch} from './music-utils.js'
 import {MidiEngine} from './midi-engine.js'
 test('All 88 piano keys round trip',()=>{
@@ -161,4 +161,38 @@ test('Guide gain updates independently and is rebuilt after pause',async()=>{
  engine.silence()
  assert.notEqual(engine.guideMixer(),gain)
  assert.equal(engine.guideGain.gain.value,0)
+})
+
+test('Play Along grades use absolute milliseconds, independent of tempo',()=>{
+ for(const bpm of [60,120,180])for(const [ms,name] of [[75,'Master'],[76,'Expert'],[150,'Expert'],[151,'Rising Star'],[225,'Rising Star'],[226,'Explorer'],[300,'Explorer'],[301,'Starter'],[350,'Starter'],[351,'Try again']]){
+  const t=new Take([{at:2,midi:60},{at:4,midi:62}])
+  const unit=bpm/60000
+  t.press(60,2-ms*unit,350*unit)
+  t.press(62,4+ms*unit,350*unit)
+  const g=gradeTake(t,bpm)
+  assert.equal(g.name,name)
+  assert.equal(g.mean,ms>350?null:ms)
+ }
+})
+test('One substitution costs one target and an extra press enlarges the denominator',()=>{
+ const t=new Take(Array.from({length:10},(_,at)=>({at,midi:60})))
+ for(let i=0;i<9;i++)t.press(60,i,.35)
+ t.press(61,9,.35)
+ assert.deepEqual(gradeTake(t,60),{name:'Expert',stars:4,hits:9,total:10,wrong:1,extra:0,missed:0,accuracy:90,mean:0})
+ t.press(60,9.1,.35)
+ const g=gradeTake(t,60)
+ assert.equal(g.wrong,0)
+ assert.equal(g.extra,1)
+ assert.equal(g.accuracy,90.9)
+})
+test('A duplicate cannot take the next repeat and silence earns no stars',()=>{
+ const t=new Take([{at:0,midi:60},{at:.3,midi:60}])
+ assert.equal(gradeTake(t,60).stars,0)
+ t.press(60,0,.35)
+ t.press(60,.04,.35)
+ const g=gradeTake(t,60)
+ assert.equal(g.extra,1)
+ assert.equal(g.missed,1)
+ assert.equal(g.hits,1)
+ assert.equal(g.stars,1)
 })
