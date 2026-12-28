@@ -1,7 +1,7 @@
 import {clefSummary} from './clefs.js'
 import {performancePlan} from './performance.js'
 import {setupSound} from './sound.js'
-import {readScore,compare,range,Take,editPitch,exercise,hands} from './score.js'
+import {readScore,compare,range,guideHand,Take,editPitch,exercise,hands} from './score.js'
 import {renderScore,getPlayheadCoords} from './score-renderer.js'
 import {MidiEngine} from './midi-engine.js'
 import {AudioEngine} from './audio-engine.js'
@@ -270,7 +270,7 @@ function stop(){
  generation++;audio.silence();midi.panic()
  if(counting){counting=false;put('prompt','Count-in cancelled')}
  cancelAnimationFrame(raf);playing=false;put('play','▶ Start')
- for(const id of ['hand','mode','lo','hi','bpm','loop','labels','lead'])$(id).disabled=false
+ for(const id of ['hand','mode','lo','hi','bpm','loop','labels','lead','guide'])$(id).disabled=false
 }
 function highlight(next){
  for(const k of keys.values())k.classList.remove('lh','rh')
@@ -291,20 +291,49 @@ function feedback(){
  const s=take.stats()
  put('stats',mode==='listen'?'':s.hits+' / '+s.total+' notes  ·  '+s.extra+' extra')
 }
+let guideNotes=[],guideIndex=0
+try{
+ const prefs=JSON.parse(localStorage.getItem('pa-guide-1'))
+ if(prefs){
+  if([...$('guide').options].some(o=>o.value===prefs.choice))$('guide').value=prefs.choice
+  if(Number.isInteger(prefs.volume)&&prefs.volume>=0&&prefs.volume<=100)$('guideVolume').value=prefs.volume
+ }
+}catch{}
+function guideSettings(save=false){
+ const choice=$('guide').value,volume=+$('guideVolume').value
+ const hand=guideHand(choice,$('hand').value)
+ $('guideVolume').disabled=hand==='silent'
+ put('guideLevel',volume+'%')
+ audio.setGuideVolume(volume/100)
+ const part={both:'Both hands',rh:'Right hand',lh:'Left hand'}[hand]
+ put('guideHint',!part||!volume?'Guide muted':!guideNotes.length?'No guide notes in these bars':part+' · on this device')
+ if(save)try{localStorage.setItem('pa-guide-1',JSON.stringify({choice,volume}))}catch{}
+}
+$('guideVolume').oninput=()=>guideSettings(true)
+$('guide').onchange=()=>{reset();guideSettings(true)}
 function reset(){
  stop();started=false;mode=$('mode').value
- $('leadLabel').hidden=mode!=='along'
+ $('guidePanel').hidden=$('leadLabel').hidden=mode!=='along'
  const count=a.measures.length
  lo=Math.min(count-1,Math.max(0,Math.round(+$('lo').value)-1))
  hi=Math.min(count,Math.max(lo+1,Math.round(+$('hi').value)||count))
  $('lo').value=lo+1;$('hi').value=hi
  take=new Take(range(a,lo,hi,$('hand').value));position=lo*a.size;click=-1;focusBar=-1;finishAt=0
  for(const el of layout.noteElements.values())el.classList.remove('hit','playing')
+ // Guide notes never enter the player's Take or MIDI input.
+ const hand=guideHand($('guide').value,$('hand').value)
+ guideNotes=mode==='along'&&hand!=='silent'?range(a,lo,hi,hand):[]
+ if(mode==='along')guideSettings()
  put('scoreinfo',take.notes.length+' key presses')
  $('metro').disabled=mode==='wait'
  feedback();seek()
 }
 let generation=0,plan,preloadAt=0
+function localSamples(){
+ if(audio.settings.voice!=='grand')return null
+ if(mode==='listen')return midi.port?null:take.notes
+ return guideNotes.length&&+$('guideVolume').value?guideNotes:null
+}
 async function start(looping=false){
  if(playing){stop();if(started)put('play','▶ Resume');return}
  if(a.measures.slice(lo,hi).some(m=>hands.some(h=>m[h].some(n=>n.beat<-.001||n.beat+n.duration>a.size+.001)))){
@@ -313,21 +342,24 @@ async function start(looping=false){
  if(finishAt||!take)reset()
  if(!take.notes.length){notify('No playable notes for this hand in the selected bars.');return}
  audio.ensureContext();playing=true;put('play','Ⅱ Pause')
- for(const id of ['hand','mode','lo','hi','bpm','loop','labels','lead'])$(id).disabled=true
- if(mode==='listen'){
+ for(const id of ['hand','mode','lo','hi','bpm','loop','labels','lead','guide'])$(id).disabled=true
+ if(mode==='listen'||guideNotes.length){
   const run=++generation
   preloadAt=position
-  plan=performancePlan(a,take.notes,audio.settings,hi*a.size)
-  if(!midi.port&&audio.settings.voice==='grand'){
+  const listen=mode==='listen'
+  if(listen)plan=performancePlan(a,take.notes,audio.settings,hi*a.size)
+  else guideIndex=0
+  const samples=localSamples()
+  if(samples){
    put('prompt','Preparing Acoustic Grand…')
-   const first=take.notes.filter(n=>n.off>position&&n.at<position+12)
+   const first=samples.filter(n=>(listen?n.off:n.at+n.len)>position&&n.at<position+12)
    const warm=audio.grand.warm(audio.ctx,first,audio.settings.layers)
    await Promise.race([warm,new Promise(resolve=>setTimeout(resolve,1800))])
    if(run!==generation)return
-   put('prompt','Listen to the selected bars')
+   feedback()
    if(audio.grand.failed.size)notify('Some samples unavailable. Using the closest available sound.')
   }
-  for(const n of take.notes)if(n.off>position)n.sounded=false
+  if(listen)for(const n of take.notes)if(n.off>position)n.sounded=false
  }
  last=performance.now()
  if(mode==='along'&&!started&&!looping&&$('lead').checked){
@@ -373,9 +405,10 @@ function tick(now){
  seek()
  if(Math.floor(position)!==click){
   click=Math.floor(position)
-  if(mode==='listen'&&!midi.port&&audio.settings.voice==='grand'&&position>=preloadAt){
+  const samples=localSamples()
+  if(samples&&position>=preloadAt){
    preloadAt=position+3
-   audio.grand.warm(audio.ctx,take.notes.filter(n=>n.at>=position&&n.at<position+12),audio.settings.layers)
+   audio.grand.warm(audio.ctx,samples.filter(n=>n.at>=position&&n.at<position+12),audio.settings.layers)
   }
   if($('metro').checked)audio.playMetronomeClick(click%a.size===0)
  }
@@ -397,6 +430,11 @@ function tick(now){
   }
  }
  if(mode==='along'){
+  while(guideIndex<guideNotes.length&&guideNotes[guideIndex].at<=position){
+   const n=guideNotes[guideIndex++],remaining=n.at+n.len-position
+   if(remaining>0&&+$('guideVolume').value)
+    audio.playNote(n.midi,remaining*60/book.bpm,.65,audio.settings[n.hand]/100,false,true)
+  }
   const upcoming=take.upcoming(position)
   if(upcoming!==take.next)highlight(upcoming)
  }

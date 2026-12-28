@@ -17,7 +17,7 @@ export class AudioEngine {
       wet.gain.setTargetAtTime(0,this.ctx.currentTime,.02)
       bus.gain.setTargetAtTime(0,this.ctx.currentTime,.009)
       setTimeout(()=>bus.disconnect(),90)
-      this.bus=null
+      this.bus=null;this.guideGain=null
     }
   }
   mixer(){
@@ -49,7 +49,19 @@ export class AudioEngine {
   }
 
 
-  playNote(midi,durationSec=.6,velocity=.72,balance=1,preview=false){
+  setGuideVolume(level){
+    this.guideLevel=level
+    if(this.guideGain)this.guideGain.gain.setTargetAtTime(level,this.ctx.currentTime,.01)
+  }
+  guideMixer(){
+    if(!this.guideGain){
+      this.guideGain=this.ctx.createGain()
+      this.guideGain.gain.value=this.guideLevel??.5
+      this.guideGain.connect(this.mixer())
+    }
+    return this.guideGain
+  }
+  playNote(midi,durationSec=.6,velocity=.72,balance=1,preview=false,guide=false){
     const c=this.ensureContext(),s=this.settings
     if(!balance||!s.master)return
     const voice=s.voice==='grand'&&this.grand.get(c,midi,velocity,s.layers)
@@ -61,7 +73,8 @@ export class AudioEngine {
       })
       return
     }
-    if(!voice)return this.synth(midi,durationSec,velocity*balance)
+    const output=guide?this.guideMixer():this.mixer()
+    if(!voice)return this.synth(midi,durationSec,velocity*balance,output)
     const now=c.currentTime,d=Math.max(.045,durationSec)
     const src=c.createBufferSource(),gain=c.createGain(),tone=c.createBiquadFilter()
     src.buffer=voice.buffer;src.playbackRate.value=2**((midi-voice.root)/12)
@@ -69,18 +82,19 @@ export class AudioEngine {
     const level=balance*velocity*(voice.layer===4 ? 2 : voice.layer===12 ? .83 : 1.15)
     gain.gain.setValueAtTime(level,now)
     gain.gain.setTargetAtTime(0,now+d,midi<48 ? .105 : .065)
-    src.connect(tone).connect(gain).connect(this.mixer())
-    this.voices.get(midi)?.()
+    src.connect(tone).connect(gain).connect(output)
+    const key=guide?'guide-'+midi:midi
+    this.voices.get(key)?.()
     const release=()=>{
       gain.gain.cancelAndHoldAtTime?.(c.currentTime)
       gain.gain.setTargetAtTime(0,c.currentTime,.012)
       src.stop(c.currentTime+.075)
     }
-    this.voices.set(midi,release)
-    src.onended=()=>{if(this.voices.get(midi)===release)this.voices.delete(midi)}
+    this.voices.set(key,release)
+    src.onended=()=>{if(this.voices.get(key)===release)this.voices.delete(key)}
     src.start();src.stop(now+d+.72)
   }
-  synth(midi,durationSec,velocity){
+  synth(midi,durationSec,velocity,output=this.mixer()){
     const ctx = this.ensureContext();
     const now = ctx.currentTime;
     const freq = midiToFrequency(midi);
@@ -123,7 +137,7 @@ export class AudioEngine {
     osc3Gain.connect(filter);
 
     filter.connect(env);
-    env.connect(this.mixer());
+    env.connect(output);
 
     osc1.start(now);
     osc2.start(now);

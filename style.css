@@ -103,3 +103,7 @@ summary{color:var(--teal);cursor:pointer;font-weight:600}details li{margin:4px 0
  #soundBox label{margin:5px 0}
  #soundBox p,#route{margin:4px 0 7px}
 }
+#guidePanel{flex-basis:100%;border-top:1px solid var(--line);padding-top:9px;gap:8px 12px}
+#guideVolume{width:clamp(90px,24vw,180px);padding:0;accent-color:var(--teal)}
+#guideLevel{min-width:4ch;font-variant-numeric:tabular-nums;color:var(--teal)}
+#guideHint{font-size:13px;color:var(--muted)}

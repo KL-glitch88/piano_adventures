@@ -1,7 +1,7 @@
 // Run with node --test tests.mjs (Node 22+).
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {Take,range} from './score.js'
+import {Take,range,guideHand} from './score.js'
 import {parsePitch,midiToPitch} from './music-utils.js'
 import {MidiEngine} from './midi-engine.js'
 test('All 88 piano keys round trip',()=>{
@@ -135,4 +135,30 @@ test('Redundant and replaced declarations do not add extra clefs',()=>{
 test('Read standard clef signs and flag unsupported octave shifts',()=>{
  const clef=(sign,line,octave)=>readClef({querySelector:key=>({textContent:({sign,line,'clef-octave-change':octave})[key]||''})})
  assert.deepEqual([clef('G','2'),clef('F','4'),clef('C','3'),clef('C','4'),clef('F','4','-1')],['treble','bass','alto','tenor',null])
+})
+
+test('Automatic guide complements one hand and supports both hands',()=>{
+ assert.equal(guideHand('auto','rh'),'lh')
+ assert.equal(guideHand('auto','lh'),'rh')
+ assert.equal(guideHand('auto','both'),'both')
+ for(const choice of ['both','rh','lh','silent']){
+  for(const hand of ['both','rh','lh'])assert.equal(guideHand(choice,hand),choice)
+ }
+})
+test('Guide gain updates independently and is rebuilt after pause',async()=>{
+ const {AudioEngine}=await import('./audio-engine.js')
+ const engine=new AudioEngine()
+ engine.ctx={currentTime:2,createGain:()=>({gain:{setTargetAtTime(v){this.value=v}},connect(){}})}
+ engine.mixer=()=>({})
+ engine.setGuideVolume(.5)
+ const gain=engine.guideMixer()
+ assert.equal(gain.gain.value,.5)
+ engine.setGuideVolume(0)
+ assert.equal(gain.gain.value,0)
+ assert.equal(engine.settings.master,80)
+ engine.bus={gain:{setTargetAtTime(){}},disconnect(){}}
+ engine.wet={gain:{setTargetAtTime(){}}}
+ engine.silence()
+ assert.notEqual(engine.guideMixer(),gain)
+ assert.equal(engine.guideGain.gain.value,0)
 })

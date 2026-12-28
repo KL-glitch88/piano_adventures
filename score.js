@@ -120,6 +120,10 @@ export function range(score,lo,hi,hand){
  .map(a=>({...a,at:Math.max(start,a.at),len:Math.min(end,a.at+a.len)-Math.max(start,a.at)}))
  .sort((a,b)=>a.at-b.at)
 }
+export function guideHand(choice,practice){
+ if(choice!=='auto')return choice
+ return practice==='rh'?'lh':practice==='lh'?'rh':'both'
+}
 export class Take{
  constructor(notes){this.notes=notes.map(n=>({...n}));this.wrong=0}
  pending(){return this.notes.find(n=>!n.hit)}
@@ -162,4 +166,3 @@ export function exercise(){
  })
  return '<score-partwise version="4.0"><work><work-title>Five-finger warm-up</work-title></work><part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list><part id="P1">'+bars.join('')+'</part></score-partwise>'
 }
-

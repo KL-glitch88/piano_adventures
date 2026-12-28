@@ -27,6 +27,15 @@
 <label><input id="loop" type="checkbox"> Loop</label><label><input id="metro" type="checkbox"> Click</label>
 <button id="sound" aria-haspopup="dialog" aria-label="Sound settings"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 9h4l5-4v14l-5-4H3zM16 8q4 4 0 8M19 5q7 7 0 14"/></svg>Sound · <span id="soundLabel">Grand</span></button>
 <label id="leadLabel" hidden><input id="lead" type="checkbox" checked> Count-in</label>
+<div id="guidePanel" class="row" hidden>
+<label>Accompaniment <select id="guide">
+<option value="auto">Automatic</option><option value="both">Both hands</option>
+<option value="lh">Left hand only</option><option value="rh">Right hand only</option><option value="silent">Silent</option>
+</select></label>
+<label>Guide volume <input id="guideVolume" type="range" min="0" max="100" value="50"></label>
+<output id="guideLevel" for="guideVolume">50%</output>
+<span id="guideHint"></span>
+</div>
 </div>
 <div class="card sheet">
 <div class="strip row"><strong id="bar"></strong><span class="r">● Right</span><span class="l">● Left</span><span id="scoreinfo"></span><label><input type="checkbox" id="labels"> Note names</label></div>
