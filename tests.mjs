@@ -209,3 +209,21 @@ test('Score spacing covers extremes, octave markings and clef changes',()=>{
  normal.lh[0].clef='treble'
  assert.ok(staffBounds(normal).bottom>168)
 })
+
+import {applyOctaves} from './score.js'
+test('Octave changes cover chord tones, cross bars and keep independent staves and pitches',()=>{
+ const note=beat=>({beat,pitches:['C6']})
+ const rows=[{rh:[note(0),note(1),note(1)],lh:[note(1)]},{rh:[note(0),note(1)],lh:[note(0)]}]
+ const dir=(hand,type,at)=>({hand,type,at,size:8,number:'1'})
+ applyOctaves(rows,4,[dir('rh','down',1),dir('lh','up',1),dir('rh','stop',5),dir('rh','continue',4),dir('lh','stop',4)])
+ assert.deepEqual(rows.flatMap(m=>m.rh.map(e=>e.displaySteps)),[undefined,-7,-7,-7,undefined])
+ assert.equal(rows[0].rh[1].octaveSpan,rows[1].rh[0].octaveSpan)
+ assert.equal(rows[0].lh[0].displaySteps,7)
+ assert.equal(rows[1].lh[0].displaySteps,undefined)
+ assert.deepEqual(rows[0].rh[2].pitches,['C6'])
+})
+test('Unclosed or unsupported octave directions retain ledger notation',()=>{
+ const rows=[{rh:[{beat:0,pitches:['C7']}],lh:[]}]
+ applyOctaves(rows,4,[{at:0,hand:'rh',type:'down',size:8}])
+ assert.equal(rows[0].rh[0].displaySteps,undefined)
+})

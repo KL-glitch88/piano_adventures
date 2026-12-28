@@ -112,13 +112,28 @@ export function renderScore(svgEl, piece, options = {}) {
   });
   const numSystems = systems.length;
   const bounds=piece.measures.map(staffBounds)
+  // Keep octave brackets beyond ledger lines, including notes on the staff.
+  for(const [i,m] of piece.measures.entries()){
+    for(const ev of [...m.rh,...m.lh]){
+      if(ev.displaySteps<0)bounds[i].top=Math.min(-46,bounds[i].top)
+      if(ev.displaySteps>0)bounds[i].bottom=Math.max(SYSTEM_HEIGHT+42,bounds[i].bottom)
+    }
+  }
   let totalHeight=TOP_PADDING
   for(const row of systems){
     const span=bounds.slice(row.start,row.start+row.count)
-    totalHeight+=-18-Math.min(...span.map(b=>b.top))
+    row.upper=Math.min(...span.map(b=>b.top))
+    totalHeight+=-18-row.upper
     row.top=totalHeight
     row.bottom=Math.max(...span.map(b=>b.bottom))
-    row.upper=Math.min(...span.map(b=>b.top))
+    // The bracket follows the outermost note on the line, even in shorter bars.
+    for(const [i,b] of span.entries()){
+      const m=piece.measures[row.start+i]
+      for(const ev of [...m.rh,...m.lh]){
+        if(ev.displaySteps<0)b.top=row.upper
+        if(ev.displaySteps>0)b.bottom=row.bottom
+      }
+    }
     totalHeight+=row.bottom-18+SYSTEM_MARGIN_Y
   }
   totalHeight+=46-SYSTEM_MARGIN_Y
@@ -171,6 +186,7 @@ export function renderScore(svgEl, piece, options = {}) {
       height: systems[sysIdx].bottom-systems[sysIdx].upper,
     });
 
+    const segments=new Map()
     const sysGroup = el('g', { class: 'system-group' });
 
     // 1. Draw 5 staff lines for Treble & Bass
@@ -261,7 +277,7 @@ export function renderScore(svgEl, piece, options = {}) {
       // Measure number label
       sysGroup.appendChild(el('text', {
         x: xStart + 5,
-        y: trebleTopY - 19,
+        y: trebleTopY + bounds[mIdx].top - 1, class:'bar-number',
         'font-size': 10.5,
         'font-weight': 700,
         'font-family': 'JetBrains Mono, monospace',
@@ -346,12 +362,15 @@ export function renderScore(svgEl, piece, options = {}) {
             // Sort pitches low -> high
             pitches.sort((a, b) => a.diatonicIndex - b.diatonicIndex);
             const ys = pitches.map((p) => diatonicToY(p.diatonicIndex+(ev.displaySteps||0), staffTopY, clef));
-            if(ev.displaySteps){
-              const below=ev.displaySteps>0
-              const y=below?Math.max(...ys)+24:Math.min(...ys)-14
-              g.appendChild(el('text',{x:nx,y,'text-anchor':'middle','font-size':16,
-                'font-family':'Georgia,serif','font-style':'italic','font-weight':700,
-                class:'octave-mark',fill},below?'8vb':'8va'))
+            if(ev.octaveSpan){
+              const beat=mIdx*beatsPerMeasure+ev.beat
+              const part=segments.get(ev.octaveSpan)||{below:ev.displaySteps>0,fill,
+                start:measuresAreaX+16,left:nx,right:nx,first:beat,last:beat}
+              part.left=Math.min(part.left,nx)
+              part.right=Math.max(part.right,nx)
+              part.first=Math.min(part.first,beat)
+              part.last=Math.max(part.last,beat)
+              segments.set(ev.octaveSpan,part)
             }
             const avgY = ys.reduce((a, b) => a + b, 0) / ys.length;
             const middleLineY = staffTopY + 2 * LINE_SPACING;
@@ -446,10 +465,33 @@ export function renderScore(svgEl, piece, options = {}) {
       });
     }
 
+    drawOctaves(sysGroup,segments,systems[sysIdx],width)
     svgEl.appendChild(sysGroup);
   }
 
   return layout;
+}
+
+// Draw one label per span on each line, including chords and wrapped lines.
+function drawOctaves(group,segments,row,width){
+ for(const [span,part] of segments){
+  const {below,fill,left,right,first,last}=part
+  const y=row.top+(below?row.bottom-12:row.upper+16)
+  const x=first>span.first?part.start:left
+  const continues=last<span.last
+  const end=continues?width-RIGHT_MARGIN:Math.min(width-RIGHT_MARGIN,right+12)
+  const mark=el('g',{'pointer-events':'none',fill})
+  mark.appendChild(el('text',{x,y,'text-anchor':'middle','font-size':16,
+    'font-family':'Georgia,serif','font-style':'italic','font-weight':700,
+    class:'octave-mark'},below?'8vb':'8va'))
+  if(span.first!==span.last&&end>x+14){
+   const lineY=y-5
+   mark.appendChild(el('line',{class:'octave-line',x1:x+14,x2:end,y1:lineY,y2:lineY,
+    stroke:fill,'stroke-dasharray':'5 3'}))
+   if(!continues)mark.appendChild(el('line',{x1:end,x2:end,y1:lineY,y2:lineY+(below?-7:7),stroke:fill}))
+  }
+  group.appendChild(mark)
+ }
 }
 
 function drawLedgerLines(group, x, y, staffTopY) {

@@ -299,6 +299,7 @@ function draw(){
  const stage=$('stage')
  $('heightChoice').value=height
  stage.style.height=height&&!sheet.classList.contains('expanded')?'max(180px, '+height+'dvh)':''
+ stage.style.minHeight=''
  const available=Math.max(1,stage.clientWidth-2)
  const scale=zoom?zoom/100:Math.min(1,available/640)
  shownZoom=Math.round(scale*100)
@@ -318,7 +319,20 @@ function draw(){
   for(const p of info.event.pitches)previewKey(parsePitch(p).midi)
  }
  })
- const pixels=Math.max(1,Math.round(layout.width*scale))
+ // Grow Auto once per layout, avoiding jumps between ordinary and tall bars.
+ const tallest=layout.systems.reduce((h,row)=>Math.max(h,row.height),0)
+ const expanded=sheet.classList.contains('expanded')
+ const pixels=Math.max(1,Math.floor(layout.width*(expanded&&!zoom?
+  Math.min(scale,Math.max(1,stage.clientHeight-20)/tallest):scale)))
+ if(!height&&!expanded){
+  const required=Math.ceil(tallest*pixels/layout.width)+20
+  if(required>stage.clientHeight)stage.style.minHeight=required+'px'
+ }
+ if(expanded&&!zoom){
+  shownZoom=Math.round(pixels/layout.width*100)
+  put('scaleValue',shownZoom+'%')
+  $('zoomOut').disabled=shownZoom<=35
+ }
  $('score').setAttribute('width',pixels)
  $('score').setAttribute('height',layout.height*pixels/layout.width)
  for(const m of a.measures)for(const h of hands)for(const e of m[h])if(e.stop){

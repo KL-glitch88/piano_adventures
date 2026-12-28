@@ -18,6 +18,7 @@ export function readScore(xml){
  let div=1,page=1,keySignature='C'
  const bass=!Array.from(doc.querySelectorAll('staff')).some(n=>n.textContent.trim()==='2') && text(doc,'clef > sign')==='F'
  const active={rh:'treble',lh:'bass'}
+ const octaveMarks=[]
  let carry=[]
  if(!meters.length)issues.push({i:0,msg:'No meter found. Check the assumed 4/4.'})
  for(const bar of parts[0].querySelectorAll(':scope > measure')){
@@ -47,6 +48,15 @@ export function readScore(xml){
     if(!(div>0))throw Error('Invalid beat divisions')
     continue
    }
+   if(tag==='direction'){
+    const hand=bass||text(n,'staff')==='2'?'lh':'rh'
+    const at=i*size+pos+Number(text(n,'offset')||0)/div
+    for(const mark of n.querySelectorAll('octave-shift')){
+     if(Number.isFinite(at))octaveMarks.push({at,hand,type:mark.getAttribute('type'),
+      number:mark.getAttribute('number')||'1',size:Number(mark.getAttribute('size')||8)})
+    }
+    continue
+   }
    const duration=Number(text(n,'duration')||0)/div
    if(tag==='backup'){pos-=duration;continue}
    if(tag==='forward'){pos+=duration;continue}
@@ -60,18 +70,6 @@ export function readScore(xml){
    if(!rest&&(!pitch||pitch.midi<21||pitch.midi>108))throw Error('Invalid piano pitch in bar '+(i+1))
    if(!Number.isFinite(duration)||duration<=0)throw Error('Invalid duration in bar '+(i+1))
    const ev={beat,duration,rest,pitches:rest?[]:[pitch.name],node:n,div,hand,i,id:'m'+i+'_'+hand+'_'+m[hand].length}
-   // A single note enclosed by octave directions keeps its sounding pitch.
-   const before=n.previousElementSibling,after=n.nextElementSibling
-   if(!rest&&before?.localName==='direction'&&after?.localName==='direction'){
-    const mark=before.querySelector('octave-shift'),end=after.querySelector('octave-shift')
-    const staff=d=>text(d,'staff')||'1'
-    if(mark&&end?.getAttribute('type')==='stop'&&(mark.getAttribute('size')||'8')==='8'&&
-       (mark.getAttribute('number')||'1')===(end.getAttribute('number')||'1')&&
-       staff(before)===staff(n)&&staff(after)===staff(n)&&!+text(before,'offset')&&!+text(after,'offset')){
-     if(mark.getAttribute('type')==='up')ev.displaySteps=7
-     if(mark.getAttribute('type')==='down')ev.displaySteps=-7
-    }
-   }
    m[hand].push(ev)
    if(rest)continue
    const key=hand+'-'+(text(n,'voice')||1)+'-'+pitch.midi
@@ -97,6 +95,7 @@ export function readScore(xml){
    if(!close(end,size)||m[h].some(e=>e.beat<-.001))issues.push({i,msg:(h==='rh'?'Right':'Left')+' spans '+Number(end.toFixed(3))+' of '+size+' beats'})
   }
  }
+ applyOctaves(measures,size,octaveMarks)
  if(!attacks.length)throw Error('This score has no playable notes.')
  for(const tie of ties.values())issues.push({i:Math.floor(tie.at/size),msg:'Tie continues beyond available music'})
  return {title,composer:text(doc,'creator[type="composer"]')||'',keySignature:measures[0].keySignature,timeSignature,size,bpm,measures,attacks,issues,doc}
@@ -216,4 +215,37 @@ export function gradeTake(take,bpm){
  const stars=level<0?0:ranks.length-level
  return {hits:hits.length,total,missed,wrong,extra,accuracy:Math.floor(accuracy*10)/10,
   mean:mean===null?null:Math.ceil(mean-1e-6)||0,stars,name:ranks[level]?.name??'Try again'}
+}
+
+// Resolve directions in score time so backups, chords and other voices share
+// the same display shift. The attack and the original pitch never change.
+export function applyOctaves(measures,size,marks){
+ const open=new Map()
+ for(const mark of marks.sort((a,b)=>a.at-b.at)){
+  const {hand,number,type,at}=mark
+  const key=hand+':'+number
+  if(type==='continue')continue
+  const start=open.get(key)
+  open.delete(key)
+  if(type!=='stop'){
+   if(mark.size===8&&(type==='up'||type==='down'))open.set(key,mark)
+   continue
+  }
+  if(!start||at<=start.at)continue
+  const events=[]
+  for(let i=Math.max(0,Math.floor(start.at/size));i<measures.length&&i*size<at;i++){
+   for(const ev of measures[i][hand]){
+    const beat=i*size+ev.beat
+    if(!ev.rest&&beat>=start.at-1e-6&&beat<at-1e-6)events.push({ev,beat})
+   }
+  }
+  if(!events.length)continue
+  const span={first:Infinity,last:-Infinity}
+  for(const {ev,beat} of events){
+   span.first=Math.min(span.first,beat)
+   span.last=Math.max(span.last,beat)
+   ev.octaveSpan=span
+   ev.displaySteps=start.type==='up'?7:-7
+  }
+ }
 }
