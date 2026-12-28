@@ -107,3 +107,12 @@ summary{color:var(--teal);cursor:pointer;font-weight:600}details li{margin:4px 0
 #guideVolume{width:clamp(90px,24vw,180px);padding:0;accent-color:var(--teal)}
 #guideLevel{min-width:4ch;font-variant-numeric:tabular-nums;color:var(--teal)}
 #guideHint{font-size:13px;color:var(--muted)}
+@media(min-width:1000px) and (max-height:800px){
+ #practice:has(#guidePanel:not([hidden])) #stage{height:clamp(210px,calc(100vh - 486px),360px)}
+ #practice:has(#guidePanel:not([hidden])) .controls :is(button,select,input[type=number]){padding-block:5px}
+ #guidePanel{padding-top:5px}
+}
+@media(max-width:490px){
+ #guideHint{order:-1}
+ #leadLabel{order:-2}
+}
