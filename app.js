@@ -420,7 +420,7 @@ function tick(now){
     const duration=(plan.time(n.off)-plan.time(position))*60/book.bpm
     const balance=audio.settings[n.hand]/100
     if(!midi.sendNote(n.midi,duration,n.velocity*balance*audio.settings.master/100))
-      audio.playNote(n.midi,duration,n.velocity,balance)
+      audio.playListenNote(n.midi,duration,n.velocity,balance)
    }
    for(const id of n.ids)layout.noteElements.get(id)?.classList.add('playing')
   }

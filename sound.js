@@ -1,4 +1,4 @@
-const defaults={voice:'grand',out:'auto',master:80,rh:100,lh:75,room:15,click:50,pedal:'score',expression:true,layers:false}
+const defaults={voice:'grand',out:'auto',boost:'0',master:80,rh:100,lh:75,room:15,click:50,pedal:'score',expression:true,layers:false}
 const $=id=>document.getElementById(id)
 export function setupSound(audio,midi,pause){
  const settings=audio.settings={...defaults}
@@ -8,9 +8,10 @@ export function setupSound(audio,midi,pause){
  <div id="route" role="status"></div>
  <label>Device piano<select id="voice"><option value="grand">Acoustic Grand</option><option value="synth">Classic synth</option></select></label>
  <div id="mix"></div>
+ <label>Listen boost<select id="boost"><option value="0">Off</option><option value="3">+3 dB</option><option value="6">+6 dB</option><option value="9">+9 dB</option><option value="12">+12 dB</option></select></label>
  <label>Sustain<select id="pedal"><option value="score">Follow score</option><option value="bar">Change each bar</option><option value="off">Off</option></select></label>
  <label><input type="checkbox" id="expression">Expressive Listen mode</label>
- <p>Dynamics, articulation and tempo changes apply to Listen only. Practice keeps a steady beat. MIDI uses channel 1 and the instrument’s own sound. Master and hand levels scale MIDI velocity. Reverb and click stay on this device.</p>
+ <p>Boost affects Listen and Test middle C on this device, including Bluetooth audio. Start low. MIDI uses channel 1 and the piano’s own sound.</p>
  <label><input type="checkbox" id="layers">Extra soft and loud samples</label>
  <p>Optional downloads from jsDelivr, up to 11 MB. The standard grand is included.</p>
  <div class="row"><button class="primary" id="testSound">Test middle C</button><button id="defaults">Reset sound</button></div>
@@ -33,6 +34,7 @@ export function setupSound(audio,midi,pause){
   if(audio.masterGain)audio.masterGain.gain.value=settings.master/100
   $('route').textContent=midi.port?'MIDI · '+midi.port.name:settings.out!=='auto'&&settings.out!=='local'?'Output unavailable · using this device':settings.out==='auto'?'This device · connect MIDI to switch automatically':'This device'
   $('soundLabel').textContent=midi.port?'MIDI':settings.voice==='grand'?'Grand':'Synth'
+  $('boost').disabled=!!midi.port
   $('layers').disabled=settings.voice!=='grand'
  }
  function routes(){
@@ -79,7 +81,7 @@ export function setupSound(audio,midi,pause){
   const ctx=audio.ensureContext()
   if(midi.port&&midi.sendNote(60,1,.65*settings.master/100)){$('bankState').textContent='Sent to '+midi.port.name;return}
   if(settings.voice==='grand')await audio.grand.warm(ctx,[{midi:60,velocity:.72}],settings.layers)
-  if(id===test&&box.open)audio.playNote(60,1)
+  if(id===test&&box.open)audio.playListenNote(60,1)
   $('bankState').textContent=settings.voice==='synth'?'Classic synth':audio.grand.failed.has('grand/key60.mp3')?'Grand unavailable · synth fallback':audio.grand.failed.size?'Grand ready · some layers unavailable':'Acoustic Grand ready'
  }
  routes()

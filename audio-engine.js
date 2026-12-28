@@ -17,7 +17,7 @@ export class AudioEngine {
       wet.gain.setTargetAtTime(0,this.ctx.currentTime,.02)
       bus.gain.setTargetAtTime(0,this.ctx.currentTime,.009)
       setTimeout(()=>bus.disconnect(),90)
-      this.bus=null;this.guideGain=null
+      this.bus=null;this.guideGain=null;this.listenGain=null
     }
   }
   mixer(){
@@ -40,7 +40,13 @@ export class AudioEngine {
       this.masterGain.gain.value = this.settings.master/100;
       const limit=this.ctx.createDynamicsCompressor()
       limit.threshold.value=-9; limit.ratio.value=6; limit.attack.value=.003
-      this.masterGain.connect(limit).connect(this.ctx.destination);
+      // Smoothly round off peaks above 80% of full scale after compression.
+      const ceiling=this.ctx.createWaveShaper()
+      ceiling.curve=Float32Array.from({length:4097},(_,i)=>{
+        const x=i/2048-1
+        return Math.abs(x)<=.8?x:Math.sign(x)*(.8+.18*Math.tanh((Math.abs(x)-.8)/.18))
+      })
+      this.masterGain.connect(limit).connect(ceiling).connect(this.ctx.destination);
     }
     if (this.ctx.state === 'suspended') {
       this.ctx.resume();
@@ -61,7 +67,27 @@ export class AudioEngine {
     }
     return this.guideGain
   }
-  playNote(midi,durationSec=.6,velocity=.72,balance=1,preview=false,guide=false){
+  playListenNote(midi,duration,velocity=.72,balance=1){
+    const db=Number(this.settings.boost)||0
+    if(!db)return this.playNote(midi,duration,velocity,balance)
+    const ctx=this.ensureContext()
+    if(!this.listenGain){
+      this.listenGain=ctx.createGain()
+      const peaks=ctx.createDynamicsCompressor()
+      peaks.threshold.value=-2
+      peaks.knee.value=0
+      peaks.ratio.value=8
+      peaks.attack.value=0
+      peaks.release.value=.15
+      // Cancel the Web Audio compressor's automatic makeup gain.
+      const trim=ctx.createGain()
+      trim.gain.value=10**(peaks.threshold.value*(1-1/peaks.ratio.value)*.6/20)
+      this.listenGain.connect(peaks).connect(trim).connect(this.mixer())
+    }
+    this.listenGain.gain.value=10**(db/20)
+    this.playNote(midi,duration,velocity,balance,false,false,this.listenGain)
+  }
+  playNote(midi,durationSec=.6,velocity=.72,balance=1,preview=false,guide=false,destination=null){
     const c=this.ensureContext(),s=this.settings
     if(!balance||!s.master)return
     const voice=s.voice==='grand'&&this.grand.get(c,midi,velocity,s.layers)
@@ -73,7 +99,7 @@ export class AudioEngine {
       })
       return
     }
-    const output=guide?this.guideMixer():this.mixer()
+    const output=destination??(guide?this.guideMixer():this.mixer())
     if(!voice)return this.synth(midi,durationSec,velocity*balance,output)
     const now=c.currentTime,d=Math.max(.045,durationSec)
     const src=c.createBufferSource(),gain=c.createGain(),tone=c.createBiquadFilter()
