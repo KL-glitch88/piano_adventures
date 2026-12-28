@@ -38,7 +38,17 @@
 </div>
 </div>
 <div class="card sheet">
-<div class="strip row"><strong id="bar"></strong><span class="r">● Right</span><span class="l">● Left</span><span id="scoreinfo"></span><label><input type="checkbox" id="labels"> Note names</label></div>
+<div class="strip row"><strong id="bar"></strong><span class="r">● Right</span><span class="l">● Left</span><span id="scoreinfo"></span><label><input type="checkbox" id="labels"> Note names</label><div id="scoreTools" role="group" aria-label="Sheet music size">
+<button id="zoomOut" aria-label="Zoom out" title="Show more music">−</button>
+<output id="scaleValue" aria-label="Score zoom"></output>
+<button id="zoomIn" aria-label="Zoom in" title="Larger notes">+</button>
+<button id="fitScore" title="Fit score to width">Fit</button>
+<select id="heightChoice" aria-label="Sheet music window height" title="Window height">
+<option value="0">Height · Auto</option><option value="35">35% screen</option><option value="50">50% screen</option><option value="70">70% screen</option><option value="90">90% screen</option>
+</select>
+<button id="expandScore" aria-pressed="false">Expand</button>
+</div>
+</div>
 <div id="stage"><div id="paper"><svg id="score"></svg><div id="cursor"></div></div></div>
 <div class="row strip"><span id="prompt"></span><b id="stats"></b></div>
 </div>

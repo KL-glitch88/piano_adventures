@@ -74,8 +74,8 @@ export function renderScore(svgEl, piece, options = {}) {
 
   svgEl.innerHTML = '';
 
-  const width = Math.max(640, Math.min(1060, Math.round(containerWidth)));
-  const measuresPerSystem = width < 720 ? 2 : width < 900 ? 3 : 4;
+  const width = Math.max(640, Math.min(2400, Math.round(containerWidth)));
+  const measuresPerSystem = width < 720 ? 2 : width < 900 ? 3 : Math.max(4, Math.floor(width / 230));
   const { num, den, beatsPerMeasure } = parseTimeSignature(piece.timeSignature);
   const totalMeasures = piece.measures.length;
   const systems = [];

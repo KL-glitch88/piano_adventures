@@ -231,9 +231,85 @@ function jump(i){
  reset()
  if($('loop').checked){draw();seek()}
 }
+const sheet=$('stage').closest('.sheet')
+const scoreProfile=()=>matchMedia('(orientation: portrait)').matches?'portrait':'landscape'
+const scorePrefs={}
+for(const profile of ['portrait','landscape']){
+ let saved
+ try{saved=JSON.parse(localStorage.getItem('pa-sheet-'+profile))}catch{}
+ scorePrefs[profile]={
+  zoom:Number.isInteger(saved?.zoom)&&saved.zoom>=35&&saved.zoom<=160?saved.zoom:0,
+  height:[0,35,50,70,90].includes(saved?.height)?saved.height:0
+ }
+}
+function saveSize(key,value){
+ const profile=scoreProfile()
+ scorePrefs[profile][key]=value
+ try{localStorage.setItem('pa-sheet-'+profile,JSON.stringify(scorePrefs[profile]))}catch{}
+ resizeMusic()
+}
+function resizeMusic(){
+ if(view!=='studio'||!a)return
+ draw()
+ // Redrawing the notation must not reset the take or replay notes.
+ for(const n of take?.notes||[]){
+  if(!n.hit&&(!n.sounded||n.ended))continue
+  for(const id of n.ids){
+   const node=layout.noteElements.get(id)
+   if(n.hit)node?.classList.add('hit')
+   if(n.sounded&&!n.ended)node?.classList.add('playing')
+  }
+ }
+ focusBar=-1;seek()
+}
+let shownZoom=100
+function zoomBy(direction){
+ const steps=[35,40,45,50,55,60,65,70,75,80,90,100,110,125,140,160]
+ const zoom=direction>0?steps.find(x=>x>shownZoom):steps.reverse().find(x=>x<shownZoom)
+ if(zoom)saveSize('zoom',zoom)
+}
+$('zoomOut').onclick=()=>zoomBy(-1)
+$('zoomIn').onclick=()=>zoomBy(1)
+$('fitScore').onclick=()=>saveSize('zoom',0)
+$('heightChoice').onchange=e=>saveSize('height',Number(e.target.value))
+const playHome=document.createComment('Play control')
+$('play').before(playHome)
+let readingOrigin
+function expandMusic(expand){
+ if(expand)readingOrigin={y:window.scrollY,width:window.innerWidth}
+ for(const panel of document.querySelectorAll('header,#work>.heading,#practice>.controls,.keys'))panel.inert=expand
+ sheet.classList.toggle('expanded',expand)
+ document.body.classList.toggle('reading',expand)
+ $('expandScore').setAttribute('aria-pressed',String(expand))
+ put('expandScore',expand?'Close':'Expand')
+ if(expand)$('scoreTools').append($('play'))
+ else playHome.after($('play'))
+ resizeMusic()
+ if(!expand){
+  if(readingOrigin.width===window.innerWidth)window.scrollTo(0,readingOrigin.y)
+  else sheet.scrollIntoView({block:'start'})
+ }
+}
+$('expandScore').onclick=()=>expandMusic(!sheet.classList.contains('expanded'))
+document.addEventListener('keydown',e=>{
+ if(e.key==='Escape'&&sheet.classList.contains('expanded')&&!document.querySelector('dialog[open]'))expandMusic(false)
+})
 function draw(){
+ const {zoom,height}=scorePrefs[scoreProfile()]
+ const stage=$('stage')
+ $('heightChoice').value=height
+ stage.style.height=height&&!sheet.classList.contains('expanded')?'max(180px, '+height+'dvh)':''
+ const available=Math.max(1,stage.clientWidth-2)
+ const scale=zoom?zoom/100:Math.min(1,available/640)
+ shownZoom=Math.round(scale*100)
+ put('scaleValue',shownZoom+'%')
+ $('zoomOut').disabled=shownZoom<=35
+ $('zoomIn').disabled=shownZoom>=160
+ $('fitScore').setAttribute('aria-pressed',String(!zoom))
+ const virtual=zoom?Math.floor(available/scale):Math.min(1060,Math.round(available/scale))
+
  const hand=$('hand').value
- layout=renderScore($('score'),a,{containerWidth:$('stage').clientWidth-10,showLabels:$('labels').checked,showRH:hand!=='lh',showLH:hand!=='rh',
+ layout=renderScore($('score'),a,{containerWidth:virtual,showLabels:$('labels').checked,showRH:hand!=='lh',showLH:hand!=='rh',
  loopRange:$('loop').checked?{start:+$('lo').value-1,end:+$('hi').value-1}:null,
  onMeasureClick:jump,
  onNoteClick:info=>{
@@ -242,6 +318,9 @@ function draw(){
   for(const p of info.event.pitches)previewKey(parsePitch(p).midi)
  }
  })
+ const pixels=Math.max(1,Math.round(layout.width*scale))
+ $('score').setAttribute('width',pixels)
+ $('score').setAttribute('height',layout.height*pixels/layout.width)
  for(const m of a.measures)for(const h of hands)for(const e of m[h])if(e.stop){
   const group=layout.noteElements.get(e.id)
   const note=group?.querySelector('.notehead')
@@ -262,7 +341,8 @@ function seek(){
  Object.assign($('cursor').style,{left:where.x+'px',top:where.yTop+'px',height:where.height+'px'})
  if(focusBar!==where.measureIndex){
   focusBar=where.measureIndex;put('bar','Bar '+(focusBar+1)+' / '+a.measures.length)
-  if(where.yTop<stage.scrollTop||where.yTop+where.height+30>stage.scrollTop+stage.clientHeight)stage.scrollTop=Math.max(0,where.yTop-36)
+  const margin=Math.min(36,Math.max(0,(stage.clientHeight-where.height)/2))
+  if(where.yTop<stage.scrollTop||where.yTop+where.height+margin>stage.scrollTop+stage.clientHeight)stage.scrollTop=Math.max(0,where.yTop-margin)
  }
  if(where.x<stage.scrollLeft||where.x>stage.scrollLeft+stage.clientWidth-40)stage.scrollLeft=Math.max(0,where.x-110)
 }
@@ -526,7 +606,11 @@ $('play').onclick=()=>start();$('reset').onclick=reset
 $('bpm').onchange=()=>{book.bpm=Math.min(220,Math.max(30,Math.round(+$('bpm').value)||80));$('bpm').value=book.bpm;persist(book)}
 for(const id of ['mode','lo','hi','loop','hand','labels'])$(id).onchange=()=>{reset();draw();focusBar=-1;seek();$('metro').disabled=mode==='wait'}
 document.addEventListener('visibilitychange',()=>{if(document.hidden)stop()})
-window.onresize=()=>{if(view==='studio'&&!playing){draw();focusBar=-1;seek()}}
+let resizeFrame
+window.onresize=()=>{
+ cancelAnimationFrame(resizeFrame)
+ resizeFrame=requestAnimationFrame(resizeMusic)
+}
 try{
  const request=indexedDB.open('piano-adventures-v1',1)
  request.onupgradeneeded=()=>request.result.createObjectStore('pieces',{keyPath:'id'})
