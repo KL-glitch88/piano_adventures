@@ -1,7 +1,7 @@
 import {clefSummary} from './clefs.js'
-import {performancePlan} from './performance.js'
+import {selection,barLabel,parseBars} from './bar-selection.js'
 import {setupSound} from './sound.js'
-import {readScore,compare,range,guideHand,Take,gradeTake,ranks,playWindowMs,editPitch,exercise,hands} from './score.js'
+import {readScore,compare,guideHand,Take,gradeTake,ranks,playWindowMs,editPitch,exercise,hands} from './score.js'
 import {renderScore,getPlayheadCoords} from './score-renderer.js'
 import {MidiEngine} from './midi-engine.js'
 import {AudioEngine} from './audio-engine.js'
@@ -45,7 +45,7 @@ function openBook(item,tab='studio'){
  refresh()
  $('bpm').value=item.bpm
  $('hi').value=$('lo').max=$('hi').max=$('inspect').max=a.measures.length
- $('lo').value=1
+ setBars(allBars())
  $('loop').checked=false
  $('hand').value='both'
  $('mode').value='wait'
@@ -127,7 +127,7 @@ $('form').onsubmit=async e=>{
  }catch(err){put('error',err.message)}finally{$('submit').disabled=false}
 }
 function pageOf(i){return Number(book.pages?.find(p=>p.first_measure<=i+1&&p.last_measure>=i+1)?.pdf_page)||a.measures[i].page}
-$('pdf').onclick=()=>window.open(url+'#page='+pageOf(view==='review'?idx:Math.min(a.measures.length-1,Math.floor(position/a.size))),'_blank','noopener')
+$('pdf').onclick=()=>window.open(url+'#page='+pageOf(view==='review'?idx:Math.min(a.measures.length-1,Math.floor(passage.original(position)/a.size))),'_blank','noopener')
 $('download').onclick=()=>{
  const link=document.createElement('a');link.download=book.title+'.musicxml'
  link.href=URL.createObjectURL(new Blob([book.xml],{type:'application/vnd.recordare.musicxml+xml'}));link.click();setTimeout(()=>URL.revokeObjectURL(link.href),2000)
@@ -135,7 +135,7 @@ $('download').onclick=()=>{
 function updateXml(xml){
  book.original??=book.xml
  book.xml=xml;book.edited=book.original!==xml;book.seen=[]
- persist(book);refresh();review(idx)
+ persist(book);refresh();setBars(chosen);review(idx)
 }
 function meter(){
  const sig=prompt('Time signature for the entire score, e.g. 3/4. Original note lengths will be preserved.',a.timeSignature)
@@ -165,7 +165,7 @@ $('redo').onclick=()=>{undo.push(book.xml);updateXml(redo.pop())}
 $('approve').onclick=()=>{
  if(book.seen.includes(idx))book.seen=book.seen.filter(i=>i!==idx)
  else{book.seen.push(idx);idx=flags.find(f=>!book.seen.includes(f.i))?.i??idx}
- persist(book);refresh();review(idx)
+ persist(book);refresh();setBars(chosen);review(idx)
 }
 function review(i){
  idx=Math.min(a.measures.length-1,Math.max(0,Math.round(i)||0))
@@ -222,14 +222,84 @@ $('prev').onclick=()=>review(idx-1);$('next').onclick=()=>review(idx+1)
 for(const tab of ['library','review','studio'])$(tab).onclick=()=>switchTo(tab)
 
 const audio=new AudioEngine(),keys=new Map()
-let position=0,take,playing=false,raf,last,click=-1,lo=0,hi=0,mode='wait',focusBar=-1,finishAt=0
+let position=0,take,playing=false,raf,last,click=-1,mode='wait',focusBar=-1,finishAt=0
 let counting=false,preparing=false,started=false
+let chosen=[],passage,draft=[]
+function allBars(){
+ return Array.from({length:a.measures.length},(_,i)=>i)
+}
+function setBars(bars){
+ chosen=bars
+ passage=selection(a,bars)
+ $('lo').value=bars[0]+1
+ $('hi').value=bars.at(-1)+1
+ $('barRange').hidden=passage.multiple
+ put('pickBars',passage.multiple?'Bars '+passage.label+' ▾':'Bars ▾')
+ $('pickBars').title='Choose bars · '+passage.label
+ $('expandedBars').title=$('pickBars').title
+}
+function updateDraft(bars,error=''){
+ draft=bars
+ const selected=new Set(bars)
+ for(const [i,btn] of [...$('barGrid').children].entries())btn.setAttribute('aria-pressed',String(selected.has(i)))
+ $('applyBars').disabled=!bars.length
+ $('pickStatus').classList.toggle('invalid',!!error)
+ put('pickStatus',error||(bars.length?bars.length+' of '+a.measures.length+' selected':'Select at least one bar.'))
+}
+function fillDraft(bars){
+ $('barList').value=barLabel(bars)
+ updateDraft(bars)
+}
+$('barList').oninput=()=>{
+ try{updateDraft(parseBars($('barList').value,a.measures.length))}
+ catch(e){updateDraft([],e.message)}
+}
+$('barList').onkeydown=e=>{if(e.key==='Enter')$('applyBars').click()}
+$('allBars').onclick=()=>fillDraft(allBars())
+$('clearBars').onclick=()=>fillDraft([])
+$('currentBar').onclick=()=>fillDraft([Math.max(0,focusBar)])
+$('cancelBars').onclick=()=>$('barPicker').close()
+$('applyBars').onclick=()=>{
+ if(!draft.length)return
+ $('barPicker').close()
+ setBars(draft)
+ reset();draw();focusBar=-1;seek()
+}
+$('pickBars').onclick=$('expandedBars').onclick=()=>{
+ if(playing)start()
+ const grid=$('barGrid')
+ grid.replaceChildren()
+ for(const i of allBars()){
+  const btn=el(grid,'button',String(i+1),()=>{
+   const set=new Set(draft)
+   if(set.has(i))set.delete(i)
+   else set.add(i)
+   fillDraft([...set].sort((x,y)=>x-y))
+  })
+  btn.setAttribute('aria-label','Bar '+(i+1))
+  if(i===focusBar)btn.setAttribute('aria-current','true')
+ }
+ fillDraft(chosen)
+ $('barPicker').showModal()
+ grid.children[focusBar]?.scrollIntoView({block:'nearest'})
+}
+function readRange(){
+ const count=a.measures.length
+ const first=Math.min(count,Math.max(1,Math.round(+$('lo').value)))
+ const last=Math.min(count,Math.max(first,Math.round(+$('hi').value)||count))
+ setBars(allBars().slice(first-1,last))
+}
 function jump(i){
  if(playing)return
+ if(passage.multiple){
+  $('pickBars').click()
+  $('barGrid').children[i]?.focus()
+  return
+ }
  $('lo').value=i+1
  if(+$('hi').value<=i)$('hi').value=a.measures.length
- reset()
- if($('loop').checked){draw();seek()}
+ readRange()
+ reset();draw();focusBar=-1;seek()
 }
 const sheet=$('stage').closest('.sheet')
 const scoreProfile=()=>matchMedia('(orientation: portrait)').matches?'portrait':'landscape'
@@ -311,11 +381,11 @@ function draw(){
 
  const hand=$('hand').value
  layout=renderScore($('score'),a,{containerWidth:virtual,showLabels:$('labels').checked,showRH:hand!=='lh',showLH:hand!=='rh',
- loopRange:$('loop').checked?{start:+$('lo').value-1,end:+$('hi').value-1}:null,
+ selectedBars:chosen.length<a.measures.length||$('loop').checked?new Set(chosen):null,
  onMeasureClick:jump,
  onNoteClick:info=>{
   if(playing)return
-  jump(info.measureIndex)
+  if(!passage.multiple)jump(info.measureIndex)
   for(const p of info.event.pitches)previewKey(parsePitch(p).midi)
  }
  })
@@ -349,7 +419,7 @@ function draw(){
  }
 }
 function seek(){
- const where=getPlayheadCoords(layout,position,$('score'))
+ const where=getPlayheadCoords(layout,passage.original(position),$('score'))
  if(!where)return
  const stage=$('stage')
  Object.assign($('cursor').style,{left:where.x+'px',top:where.yTop+'px',height:where.height+'px'})
@@ -413,15 +483,11 @@ $('guide').onchange=()=>{reset();guideSettings(true)}
 function reset(){
  stop();started=false;mode=$('mode').value
  $('guidePanel').hidden=$('leadLabel').hidden=mode!=='along'
- const count=a.measures.length
- lo=Math.min(count-1,Math.max(0,Math.round(+$('lo').value)-1))
- hi=Math.min(count,Math.max(lo+1,Math.round(+$('hi').value)||count))
- $('lo').value=lo+1;$('hi').value=hi
- take=new Take(range(a,lo,hi,$('hand').value));position=lo*a.size;click=-1;focusBar=-1;finishAt=0
+ take=new Take(passage.notes($('hand').value));position=0;click=-1;focusBar=-1;finishAt=0
  for(const el of layout.noteElements.values())el.classList.remove('hit','playing')
  // Guide notes never enter the player's Take or MIDI input.
  const hand=guideHand($('guide').value,$('hand').value)
- guideNotes=mode==='along'&&hand!=='silent'?range(a,lo,hi,hand):[]
+ guideNotes=mode==='along'&&hand!=='silent'?passage.notes(hand):[]
  if(mode==='along')guideSettings()
  put('scoreinfo',take.notes.length+' key presses')
  $('metro').disabled=mode==='wait'
@@ -435,7 +501,7 @@ function localSamples(){
 }
 async function start(looping=false){
  if(playing){stop();if(started)put('play','▶ Resume');return}
- if(a.measures.slice(lo,hi).some(m=>hands.some(h=>m[h].some(n=>n.beat<-.001||n.beat+n.duration>a.size+.001)))){
+ if(chosen.some(i=>hands.some(h=>a.measures[i][h].some(n=>n.beat<-.001||n.beat+n.duration>a.size+.001)))){
   notify('Notes exceed the meter. Review the time signature before playing.');return
  }
  if(finishAt||!take)reset()
@@ -446,7 +512,7 @@ async function start(looping=false){
   const run=++generation
   preloadAt=position
   const listen=mode==='listen'
-  if(listen)plan=performancePlan(a,take.notes,audio.settings,hi*a.size)
+  if(listen)plan=passage.listen(take.notes,audio.settings)
   else guideIndex=0
   const samples=localSamples()
   if(samples){
@@ -490,7 +556,7 @@ for(const [i,r] of ranks.entries()){
  el(row,'span',(r.accuracy?r.accuracy+'%+':'1+ hit')+' · ≤ '+r.ms+' ms')
 }
 function showGrade(g){
- put('takeInfo','PLAY ALONG  ·  BARS '+(lo+1)+'–'+hi+'  ·  '+book.bpm+' BPM')
+ put('takeInfo','PLAY ALONG  ·  BARS '+passage.label+'  ·  '+book.bpm+' BPM')
  put('stars','★'.repeat(g.stars))
  el($('stars'),'span','☆'.repeat(5-g.stars))
  $('stars').setAttribute('aria-label',g.stars+' out of 5 stars')
@@ -524,7 +590,7 @@ function finish(){
    else showGrade(g)
   }
   put('stats',msg);put('prompt','Take complete')
-  book.history.unshift($('mode').selectedOptions[0].text+' · bars '+(lo+1)+'–'+hi+' · '+book.bpm+' bpm · '+msg)
+  book.history.unshift($('mode').selectedOptions[0].text+' · bars '+passage.label+' · '+book.bpm+' bpm · '+msg)
   book.history.length=Math.min(book.history.length,20);persist(book)
  }else put('prompt','Playback complete')
  if($('loop').checked){reset();start(true);if(loopGrade)put('guideHint',loopGrade)}
@@ -533,7 +599,7 @@ function tick(now){
  if(!playing)return
  const delta=Math.max(0,now-last)*book.bpm/60000;last=now
  position=mode==='listen'?plan.beat(plan.time(position)+delta):position+delta
- const end=hi*a.size
+ const end=passage.length
  if(position>=end){
   // Allow the final attack its full window without stretching loop tempo.
   const finalBeat=take.notes.at(-1).at
@@ -623,7 +689,7 @@ document.addEventListener('keydown',e=>{
 })
 $('play').onclick=()=>start();$('reset').onclick=reset
 $('bpm').onchange=()=>{book.bpm=Math.min(220,Math.max(30,Math.round(+$('bpm').value)||80));$('bpm').value=book.bpm;persist(book)}
-for(const id of ['mode','lo','hi','loop','hand','labels'])$(id).onchange=()=>{reset();draw();focusBar=-1;seek();$('metro').disabled=mode==='wait'}
+for(const id of ['mode','lo','hi','loop','hand','labels'])$(id).onchange=()=>{if(id==='lo'||id==='hi')readRange();reset();draw();focusBar=-1;seek();$('metro').disabled=mode==='wait'}
 document.addEventListener('visibilitychange',()=>{if(document.hidden)stop()})
 let resizeFrame
 window.onresize=()=>{

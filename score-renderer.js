@@ -85,7 +85,7 @@ export function renderScore(svgEl, piece, options = {}) {
     showLabels = true,
     showRH = true,
     showLH = true,
-    loopRange = null,
+    selectedBars = null,
     selectedNoteId = null,
     containerWidth = 920,
     onMeasureClick = null,
@@ -258,7 +258,7 @@ export function renderScore(svgEl, piece, options = {}) {
       const noteStartX = xStart + 23;
       const noteEndX = xEnd - 14;
 
-      const isInLoop = loopRange && mIdx >= loopRange.start && mIdx <= loopRange.end;
+      const isInLoop = selectedBars?.has(mIdx);
 
       // Interactive measure hit zone
       const hitRect = el('rect', {

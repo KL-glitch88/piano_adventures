@@ -227,3 +227,25 @@ test('Unclosed or unsupported octave directions retain ledger notation',()=>{
  applyOctaves(rows,4,[{at:0,hand:'rh',type:'down',size:8}])
  assert.equal(rows[0].rh[0].displaySteps,undefined)
 })
+
+import {barLabel,parseBars,selection} from './bar-selection.js'
+test('Bar picker merges ranges, validates boundaries and sorts in score order',()=>{
+ assert.deepEqual(parseBars('8, 3–5, 1, 4-6',8),[0,2,3,4,5,7])
+ assert.equal(barLabel([0,2,3,4,5,7]),'1, 3–6, 8')
+ for(const bad of ['1.5','2-1','0','3,','9','1-99'])assert.throws(()=>parseBars(bad,8))
+})
+test('Split practice clips a sustained tie at gaps but joins consecutive bars',()=>{
+ const score={size:4,attacks:[{at:0,len:16,midi:60,hand:'lh',ids:[0,1,2,3].map(i=>'m'+i+'_lh_0')}]}
+ const p=selection(score,[0,2,3])
+ assert.equal(p.length,12)
+ assert.deepEqual([0,3.5,4,9].map(p.original),[0,3.5,8,13])
+ assert.deepEqual(p.notes('lh').map(n=>[n.at,n.len,n.ids]),[[0,4,['m0_lh_0']],[4,8,['m2_lh_0','m3_lh_0']]])
+ assert.equal(p.notes('rh').length,0)
+})
+test('Listen removes gaps and retains the original time map for selected bars',()=>{
+ const score={size:4,measures:Array.from({length:4},()=>({bar:{children:[]},rh:[],lh:[]})),attacks:[0,1,2,3].map(i=>({at:4*i,len:1,hand:'rh',midi:60+i,ids:[]}))}
+ const p=selection(score,[1,3]),notes=p.notes('both'),plan=p.listen(notes,{expression:false,pedal:'off'})
+ assert.deepEqual(notes.map(n=>[n.at,n.off,n.midi]),[[0,1,61],[4,5,63]])
+ for(const beat of [0,2,3.9,4,5.1,8])assert.ok(Math.abs(plan.beat(plan.time(beat))-beat)<1e-6)
+ assert.ok(Math.abs(plan.time(8)-8)<1e-6)
+})
