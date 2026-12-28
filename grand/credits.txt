@@ -1,0 +1,15 @@
+Piano Adventures | Acoustic Grand
+Salamander Grand Piano by Alexander Holm
+Creative Commons Attribution 3.0
+https://creativecommons.org/licenses/by/3.0/
+
+Standard bank: 30 individual MP3 piano notes from Tone.js
+https://github.com/Tonejs/audio/tree/master/salamander
+Original recordings are renamed by MIDI number, without editing the audio files.
+Optional velocity layers 4 and 12: Salamander Grand Piano V3 by Alexander Holm,
+packaged by Jan Forst, served via jsDelivr (@audio-samples/piano-mp3-velocity4
+and @audio-samples/piano-mp3-velocity12, version 1.0.5).
+https://github.com/darosh/samples-piano-mp3
+https://archive.org/details/SalamanderGrandPianoV3
+During playback the app pitch-shifts adjacent keys, adjusts gain, filter and
+release, and adds optional stereo reverb. No endorsement is implied.

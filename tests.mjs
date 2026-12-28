@@ -83,3 +83,56 @@ test('Full PDF retains cover and gaps while scanner subsets use consecutive page
  assert.deepEqual(map([2,5],'full'),[2,5])
  assert.deepEqual(map(undefined,'subset'),[1,2])
 })
+
+import {performancePlan} from './performance.js'
+test('MIDI output releases repeats and cancels pending key releases on stop',()=>{
+ const m=new MidiEngine({}),sent=[]
+ m.port={send:x=>sent.push(x)}
+ m.sendNote(60,2,.5);m.sendNote(60,1,1);m.panic();m.panic()
+ assert.deepEqual(sent,[[144,60,64],[128,60,0],[144,60,127],[128,60,0]])
+ assert.equal(m.active.size,0)
+})
+test('Unavailable MIDI falls back locally without emitting extra input',()=>{
+ const m=new MidiEngine({})
+ assert.equal(m.sendNote(60,1,1),false)
+ m.port={send(){throw Error('removed')}}
+ assert.equal(m.sendNote(60,1,1),false)
+ assert.equal(m.port,undefined)
+})
+test('Fermata changes the Listen clock without moving the scoring target',()=>{
+ const node={querySelectorAll:()=>[],querySelector:x=>x==='fermata'?{}:null}
+ const score={size:3,measures:[{bar:{children:[]},lh:[],rh:[{node,id:'x',beat:1,duration:2}]}]}
+ const notes=[{at:1,len:2,ids:['x']}]
+ const plan=performancePlan(score,notes,{expression:true,pedal:'off'},3)
+ assert.ok(Math.abs(plan.time(3)-4.1)<.001)
+ assert.ok(Math.abs(plan.beat(plan.time(2.25))-2.25)<.001)
+ assert.equal(notes[0].at,1);assert.equal(notes[0].len,2)
+ assert.ok(Math.abs(performancePlan(score,notes,{expression:false},3).time(3)-3)<.001)
+})
+test('Bar sustain respects selection boundaries and does not extend a tie another bar',()=>{
+ const score={size:3,measures:[]},notes=[{at:0,len:1,ids:['a']},{at:1,len:5,ids:['b','c']}]
+ performancePlan(score,notes,{expression:true,pedal:'bar'},9)
+ assert.deepEqual(notes.map(n=>n.off),[3,6])
+})
+
+import {finishClefs,readClef} from './clefs.js'
+test('Clefs follow staff time even when a backup reverses document order',()=>{
+ const active={rh:'bass',lh:'treble'}
+ const m={clefs:{...active},changes:[{hand:'lh',beat:1.5,clef:'bass'},{hand:'rh',beat:0,clef:'treble'}],
+   rh:[{beat:0}],lh:[{beat:0},{beat:1.5},{beat:2}]}
+ finishClefs(m,active)
+ assert.deepEqual(m.clefs,{rh:'treble',lh:'treble'})
+ assert.deepEqual(m.lh.map(e=>e.clef),['treble','bass','bass'])
+ assert.equal(m.rh[0].clef,'treble')
+ assert.deepEqual(active,{rh:'treble',lh:'bass'})
+})
+test('Redundant and replaced declarations do not add extra clefs',()=>{
+ const active={rh:'treble',lh:'bass'}
+ const m={clefs:{...active},changes:['bass','treble'].map(clef=>({beat:1,hand:'rh',clef})),rh:[],lh:[]}
+ finishClefs(m,active)
+ assert.equal(m.changes.length,0)
+})
+test('Read standard clef signs and flag unsupported octave shifts',()=>{
+ const clef=(sign,line,octave)=>readClef({querySelector:key=>({textContent:({sign,line,'clef-octave-change':octave})[key]||''})})
+ assert.deepEqual([clef('G','2'),clef('F','4'),clef('C','3'),clef('C','4'),clef('F','4','-1')],['treble','bass','alto','tenor',null])
+})

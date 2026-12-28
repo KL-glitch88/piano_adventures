@@ -1,4 +1,5 @@
 import {parsePitch,parseTimeSignature,midiToPitch,keyFromFifths} from './music-utils.js'
+import {readClef,finishClefs,clefSummary} from './clefs.js'
 const text=(el,key)=>el.querySelector(key)?.textContent.trim()
 const close=(a,b)=>Math.abs(a-b)<.001
 export const hands=['rh','lh']
@@ -16,15 +17,23 @@ export function readScore(xml){
  const size=lengthOf(timeSignature), measures=[],issues=[], ties=new Map(), attacks=[]
  let div=1,page=1,keySignature='C'
  const bass=!Array.from(doc.querySelectorAll('staff')).some(n=>n.textContent.trim()==='2') && text(doc,'clef > sign')==='F'
+ const active={rh:'treble',lh:'bass'}
+ let carry=[]
  if(!meters.length)issues.push({i:0,msg:'No meter found. Check the assumed 4/4.'})
  for(const bar of parts[0].querySelectorAll(':scope > measure')){
   const i=measures.length
   if(i&&bar.querySelector('print[new-page="yes"]'))page++
-  const m={rh:[],lh:[],page,bar,keySignature};measures.push(m)
+  const m={rh:[],lh:[],page,bar,keySignature,clefs:{...active},changes:carry};measures.push(m)
   let pos=0,last=0
   for(const n of bar.children){
    const tag=n.localName
    if(tag==='attributes'){
+    for(const tag of n.querySelectorAll('clef')){
+     const hand=bass||tag.getAttribute('number')==='2'?'lh':'rh'
+     const clef=readClef(tag)
+     if(clef)m.changes.push({hand,beat:Math.max(0,pos),clef})
+     else issues.push({i,msg:'Unsupported clef. Check the original PDF.'})
+    }
     for(const key of n.querySelectorAll('key')){
      const fifths=text(key,'fifths')
      if(!fifths||!Number.isInteger(+fifths)||Math.abs(+fifths)>7){
@@ -66,6 +75,10 @@ export function readScore(xml){
    }
    if(ev.start)ties.set(key,a);else ties.delete(key)
   }
+  // A courtesy change at the final barline takes effect at the next downbeat.
+  carry=m.changes.filter(c=>c.beat>=size).map(c=>({...c,beat:0}))
+  m.changes=m.changes.filter(c=>c.beat<size)
+  finishClefs(m,active)
   for(const h of hands){
    if(!m[h].length)continue
    const end=Math.max(...m[h].map(n=>n.beat+n.duration))
@@ -88,6 +101,10 @@ export function compare(a,b){
    if(!other){list.push({i,msg:'Missing from second scan'});return}
    if(m.keySignature!==other.keySignature&&(!i||m.keySignature!==a.measures[i-1].keySignature||other.keySignature!==b.measures[i-1].keySignature))
     list.push({i,msg:'Key differs · '+m.keySignature+' vs '+other.keySignature})
+   for(const h of hands){
+    if(clefSummary(m,h)!==clefSummary(other,h)&&(!i||m.changes.some(c=>c.hand===h)||other.changes.some(c=>c.hand===h)))
+     list.push({i,msg:(h==='rh'?'Right':'Left')+' clef differs',hand:h,kind:'clef'})
+   }
    for(const h of hands)if(sig(m,h)!==sig(other,h)){
     const pitches=bar=>bar[h].flatMap(e=>e.pitches).join(',')
     const kind=pitches(m)===pitches(other)?'rhythm or tie':'pitch'

@@ -27,7 +27,7 @@ Serve this directory on localhost with `python -m http.server 8090 --bind 127.0.
 
 ## Scope and tests
 
-This edition supports a single piano part, one regular meter, and standard pitches on up to two staves. Use the PDF for original engraving and expressive markings. The practice SVG is simplified. Grace notes, repeats, pedal scoring, variable tempo, alternate clefs, complex polyphony and interpreting written hand crossings are outside this release. Fix structural errors, rests or tied chains in a notation editor before importing again. No microphone, AI service or cloud sync is enabled.
+This edition supports a single piano part, one regular meter, and standard pitches on up to two staves. Use the PDF for original engraving and expressive markings. The practice SVG follows treble, bass, alto and tenor changes independently on either staff, including within a bar. It uses the bundled Bravura music font (see Bravura-LICENSE.txt). Note labels, scoring and MIDI use the actual MusicXML pitches. The practice SVG is simplified. Grace notes, repeats, pedal scoring, arbitrary tempo maps, octave-transposing clefs, complex polyphony and interpreting written hand crossings are outside this release. Fix structural errors, rests or tied chains in a notation editor before importing again. No microphone, AI service or cloud sync is enabled.
 
 Run `node --test tests.mjs` with Node 24 for the unit tests. For a browser smoke test, import two versions of a single score, verify pitch differences and bar lengths, edit a pitch, undo, and reload to confirm persistence. Check that tied continuations produce only one attack and that a silent Play Along take scores zero.
 

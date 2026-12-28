@@ -7,7 +7,7 @@ export class MidiEngine {
     this.onNoteOff = onNoteOff || (() => {});
     this.onStatusChange = onStatusChange || (() => {});
     this.access = null;
-    this.connectedDevices = [];
+    this.connectedDevices = []; this.active=new Map();
   }
 
   isSupported() {
@@ -58,6 +58,30 @@ export class MidiEngine {
     });
   }
 
+  sendNote(note,seconds,strength){
+    const port=this.port
+    if(!port)return false
+    if(strength<=0)return true
+    try{
+      this.active.get(note)?.()
+      port.send([0x90,note,Math.min(127,Math.max(1,Math.round(strength*127)))])
+      const release=()=>{
+        clearTimeout(timer)
+        this.active.delete(note)
+        try{port.send([0x80,note,0])}catch{}
+      }
+      const timer=setTimeout(release,Math.max(25,seconds*1000))
+      this.active.set(note,release)
+      return true
+    }catch{
+      this.panic();this.port=undefined
+      this.onFailure?.()
+      return false
+    }
+  }
+  panic(){
+    for(const release of [...this.active.values()])release()
+  }
   _handleMessage(event) {
     const [status, data1, data2] = event.data;
     const cmd = status & 0xf0;

@@ -1,3 +1,4 @@
+import {clefs} from './clefs.js'
 import { parsePitch, parseTimeSignature, KEY_SIGNATURES } from './music-utils.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -18,24 +19,38 @@ const STAFF_HEIGHT = LINE_SPACING * 4; // 44px
 const GRAND_GAP = 62;           // vertical gap between treble bottom line & bass top line
 const SYSTEM_HEIGHT = STAFF_HEIGHT * 2 + GRAND_GAP; // 150px
 const SYSTEM_MARGIN_Y = 74;     // vertical spacing between systems
-const TOP_PADDING = 38;
+const TOP_PADDING = 44;
 const LEFT_MARGIN = 26;
 const RIGHT_MARGIN = 22;
 
-// Diatonic index of bottom line of each staff:
-// Treble bottom line = E4 -> 4*7 + 2 = 30
-// Bass bottom line = G2 -> 2*7 + 4 = 18
-const TREBLE_BOTTOM_DIATONIC = 30;
-const BASS_BOTTOM_DIATONIC = 18;
-
-// Standard key signature diatonic positions
-const SHARP_POS_TREBLE = [38, 35, 39, 36, 33, 37, 34]; // F5, C5, G5, D5, A4, E5, B4
-const SHARP_POS_BASS   = [24, 21, 25, 22, 19, 23, 20]; // F3, C3, G3, D3, A2, E3, B2
-const FLAT_POS_TREBLE  = [34, 37, 33, 36, 32, 35, 31]; // B4, E5, A4, D5, G4, C5, F4
-const FLAT_POS_BASS    = [20, 23, 19, 22, 18, 21, 17]; // B2, E3, A2, D3, G2, C3, F2
+// Bravura glyphs use one em per four staff spaces, anchored on the clef line.
+function drawClef(group, name, x, top, hand, measure, beat, small=false) {
+  const c=clefs[name], size=small?33:44
+  group.appendChild(el('text',{
+    x,y:top+(5-c.line)*LINE_SPACING,'font-family':'Bravura','font-size':size,
+    fill:'#172f3d',class:small?'clef change':'clef header','data-hand':hand,
+    'data-clef':name,'data-measure':measure,'data-beat':beat,
+    'aria-label':name+' clef','pointer-events':'none'
+  },c.glyph))
+}
+const keySteps={
+ treble:[[8,5,9,6,3,7,4],[4,7,3,6,2,5,1]],
+ bass:[[6,3,7,4,1,5,2],[2,5,1,4,0,3,-1]],
+ alto:[[7,4,8,5,2,6,3],[3,6,2,5,1,4,0]],
+ tenor:[[2,6,3,7,4,8,5],[5,8,4,7,3,6,2]]
+}
+function xAt(m,beat){
+ const f=Math.min(1,Math.max(0,beat/m.beatsPerMeasure))
+ let x=m.baseX+f*(m.noteEndX-m.baseX-m.slots.length*34)
+ for(const slot of m.slots){
+   // Spread the extra space over the preceding interval so the cursor never jumps.
+   x+=34*(beat>=slot.at?1:Math.max(0,(beat-slot.prev)/(slot.at-slot.prev)))
+ }
+ return x
+}
 
 function diatonicToY(diatonicIndex, staffTopY, clef) {
-  const bottomDiatonic = clef === 'treble' ? TREBLE_BOTTOM_DIATONIC : BASS_BOTTOM_DIATONIC;
+  const bottomDiatonic = clefs[clef].bottom;
   const bottomY = staffTopY + STAFF_HEIGHT;
   const stepsFromBottom = diatonicIndex - bottomDiatonic;
   return bottomY - stepsFromBottom * HALF_STEP;
@@ -67,9 +82,13 @@ export function renderScore(svgEl, piece, options = {}) {
   piece.measures.forEach((measure, i) => {
     const key = measure.keySignature || piece.keySignature || 'C';
     const last = systems.at(-1);
-    if (!last || last.count === measuresPerSystem || last.key !== key) {
-      systems.push({start: i, count: 1, key});
-    } else last.count++;
+    const extra=34*new Set((measure.changes||[]).map(c=>c.beat)).size
+    const budget=width-124-(KEY_SIGNATURES[key]?.accidentals.length||0)*11
+    const dense=[...measure.rh,...measure.lh].some(e=>e.duration<1)
+    const needed=extra+Math.max(148,34+beatsPerMeasure*(dense?72:43))
+    if (!last || last.count === measuresPerSystem || last.key !== key || last.used+needed>budget) {
+      systems.push({start: i, count: 1, key,used:needed});
+    } else {last.count++;last.used+=needed}
   });
   const numSystems = systems.length;
   const totalHeight = TOP_PADDING + numSystems * SYSTEM_HEIGHT + (numSystems - 1) * SYSTEM_MARGIN_Y + 46;
@@ -87,7 +106,7 @@ export function renderScore(svgEl, piece, options = {}) {
     noteElements: new Map(), // noteId -> <g>
   };
 
-  const clefWidth = 42;
+  const clefWidth = 46;
   const timeSigWidth = 28;
 
   for (let sysIdx = 0; sysIdx < numSystems; sysIdx++) {
@@ -96,13 +115,22 @@ export function renderScore(svgEl, piece, options = {}) {
     const {start:sysStartMeasure, count:sysMeasureCount, key} = systems[sysIdx];
     const keyInfo = KEY_SIGNATURES[key] || KEY_SIGNATURES.C;
     const numAccidentals = keyInfo.accidentals.length;
-    const keySigWidth = numAccidentals > 0 ? numAccidentals * 11 + 10 : 6;
+    const keySigWidth = numAccidentals > 0 ? numAccidentals * 11 + 12 : 6;
 
     const headerWidth = clefWidth + keySigWidth + (sysIdx === 0 ? timeSigWidth : 0);
     const usableWidth = width - LEFT_MARGIN - RIGHT_MARGIN;
     const measuresAreaX = LEFT_MARGIN + headerWidth;
     const measuresAreaWidth = usableWidth - headerWidth;
-    const measureWidth = measuresAreaWidth / sysMeasureCount;
+    const row=piece.measures.slice(sysStartMeasure,sysStartMeasure+sysMeasureCount)
+    const slots=row.map((m,i)=>{
+      const changes=(m.changes||[]).filter(c=>c.beat<beatsPerMeasure&&(i>0||c.beat>0))
+      const beats=[...new Set(changes.map(c=>c.beat))]
+      const onsets=[...m.rh,...m.lh].map(e=>e.beat)
+      return beats.map(at=>({at,prev:Math.max(0,...onsets.filter(b=>b<at),...beats.filter(b=>b<at)),
+        changes:changes.filter(c=>c.beat===at)}))
+    })
+    const baseWidth=(measuresAreaWidth-34*slots.flat().length)/sysMeasureCount
+    let nextX=measuresAreaX
 
     layout.systems.push({
       index: sysIdx,
@@ -144,38 +172,17 @@ export function renderScore(svgEl, piece, options = {}) {
       d: bracePath, fill: 'none', stroke: '#1d242b', 'stroke-width': 2.2, 'stroke-linecap': 'round',
     }));
 
-    // 3. Treble & Bass Clefs
-    sysGroup.appendChild(el('text', {
-      x: LEFT_MARGIN + 6,
-      y: trebleTopY + 37,
-      'font-size': 49,
-      'font-family': 'serif',
-      fill: '#1d242b',
-    }, '𝄞'));
-
-    sysGroup.appendChild(el('text', {
-      x: LEFT_MARGIN + 7,
-      y: bassTopY + 33,
-      'font-size': 37,
-      'font-family': 'serif',
-      fill: '#1d242b',
-    }, '𝄢'));
-
-    // 4. Key Signature
-    if (numAccidentals > 0) {
-      const sym = keyInfo.type === 'sharp' ? '♯' : '♭';
-      const tPos = keyInfo.type === 'sharp' ? SHARP_POS_TREBLE : FLAT_POS_TREBLE;
-      const bPos = keyInfo.type === 'sharp' ? SHARP_POS_BASS : FLAT_POS_BASS;
-      for (let k = 0; k < numAccidentals; k++) {
-        const kx = LEFT_MARGIN + clefWidth + k * 10;
-        sysGroup.appendChild(el('text', {
-          x: kx, y: diatonicToY(tPos[k], trebleTopY, 'treble') + 5,
-          'font-size': 17, fill: '#1d242b', 'font-family': 'serif',
-        }, sym));
-        sysGroup.appendChild(el('text', {
-          x: kx, y: diatonicToY(bPos[k], bassTopY, 'bass') + 5,
-          'font-size': 17, fill: '#1d242b', 'font-family': 'serif',
-        }, sym));
+    const initial=row[0].clefs||{rh:'treble',lh:'bass'}
+    for(const [hand,top] of [['rh',trebleTopY],['lh',bassTopY]]){
+      const name=initial[hand]
+      drawClef(sysGroup,name,LEFT_MARGIN+6,top,hand,sysStartMeasure,0)
+      const sharp=keyInfo.type==='sharp'
+      for(let k=0;k<numAccidentals;k++){
+        const steps=keySteps[name][sharp?0:1][k]
+        sysGroup.appendChild(el('text',{
+          x:LEFT_MARGIN+clefWidth+k*11,y:top+STAFF_HEIGHT-steps*HALF_STEP,
+          'font-size':39,'font-family':'Bravura',fill:'#1d242b',class:'key-signature'
+        },sharp?'\ue262':'\ue260'))
       }
     }
 
@@ -198,9 +205,11 @@ export function renderScore(svgEl, piece, options = {}) {
     for (let mOffset = 0; mOffset < sysMeasureCount; mOffset++) {
       const mIdx = sysStartMeasure + mOffset;
       const measure = piece.measures[mIdx];
-      const xStart = measuresAreaX + mOffset * measureWidth;
+      const measureWidth=baseWidth+34*slots[mOffset].length
+      const xStart=nextX
+      nextX+=measureWidth
       const xEnd = xStart + measureWidth;
-      const noteStartX = xStart + 20;
+      const noteStartX = xStart + 23;
       const noteEndX = xEnd - 14;
 
       const isInLoop = loopRange && mIdx >= loopRange.start && mIdx <= loopRange.end;
@@ -222,7 +231,7 @@ export function renderScore(svgEl, piece, options = {}) {
       // Measure number label
       sysGroup.appendChild(el('text', {
         x: xStart + 5,
-        y: trebleTopY - 12,
+        y: trebleTopY - 19,
         'font-size': 10.5,
         'font-weight': 700,
         'font-family': 'JetBrains Mono, monospace',
@@ -252,33 +261,37 @@ export function renderScore(svgEl, piece, options = {}) {
         systemIndex: sysIdx,
         xStart,
         xEnd,
-        noteStartX,
+        baseX:noteStartX,slots:slots[mOffset],noteStartX,
         noteEndX,
         yTop: trebleTopY - 18,
         yBottom: bassTopY + STAFF_HEIGHT + 18,
         beatsPerMeasure,
       });
 
-      // Helper to convert beat -> X inside this measure
-      const beatToX = (beat) => {
-        const frac = Math.max(0, Math.min(1, beat / beatsPerMeasure));
-        return noteStartX + frac * (noteEndX - noteStartX);
-      };
+      const geometry=layout.measures.at(-1)
+      const beatToX=beat=>xAt(geometry,beat)
+      geometry.noteStartX=beatToX(0)
+      for(const slot of geometry.slots){
+        for(const {hand,clef} of slot.changes){
+          drawClef(sysGroup,clef,beatToX(slot.at)-43,hand==='rh'?trebleTopY:bassTopY,
+            hand,mIdx,slot.at,true)
+        }
+      }
 
-      // Render RH (Treble) and LH (Bass) events
       const hands = [
         { key: 'rh', clef: 'treble', staffTopY: trebleTopY, enabled: showRH, color: '#0f766e', mutedColor: '#cbd5e1' },
         { key: 'lh', clef: 'bass', staffTopY: bassTopY, enabled: showLH, color: '#c2410c', mutedColor: '#cbd5e1' },
       ];
 
-      hands.forEach(({ key, clef, staffTopY, enabled, color, mutedColor }) => {
+      hands.forEach(({ key, clef:defaultClef, staffTopY, enabled, color, mutedColor }) => {
         const events = measure[key] || [];
         const accidentals = new Map();
         const fill = enabled ? color : mutedColor;
 
         events.forEach((ev, evIdx) => {
+          const clef=ev.clef||measure.clefs?.[key]||defaultClef
           const noteId = `m${mIdx}_${key}_${evIdx}`;
-          const nx = beatToX(Number(ev.beat) || 0);
+          const nx = ev.rest&&ev.duration===beatsPerMeasure ? (geometry.noteStartX+noteEndX)/2 : beatToX(Number(ev.beat) || 0);
           const dur = Math.max(0.25, Number(ev.duration) || 1);
           const pitches = (ev.pitches || []).map(parsePitch).filter(Boolean);
           const isRest = Boolean(ev.rest) || pitches.length === 0;
@@ -287,7 +300,7 @@ export function renderScore(svgEl, piece, options = {}) {
             class: `note-group${selectedNoteId === noteId ? ' selected-edit' : ''}`,
             'data-note-id': noteId,
             'data-measure': mIdx,
-            'data-hand': key,
+            'data-hand': key,'data-clef':clef,
           });
 
           if (onNoteClick) {
@@ -298,14 +311,14 @@ export function renderScore(svgEl, piece, options = {}) {
           }
 
           if (isRest) {
-            drawRest(g, nx, staffTopY, dur, enabled ? '#64748b' : '#cbd5e1');
+            drawRest(g, nx, staffTopY, dur, enabled ? '#64748b' : '#cbd5e1',dur===beatsPerMeasure);
           } else {
             // Sort pitches low -> high
             pitches.sort((a, b) => a.diatonicIndex - b.diatonicIndex);
             const ys = pitches.map((p) => diatonicToY(p.diatonicIndex, staffTopY, clef));
             const avgY = ys.reduce((a, b) => a + b, 0) / ys.length;
             const middleLineY = staffTopY + 2 * LINE_SPACING;
-            const stemUp = avgY >= middleLineY;
+            const stemUp = avgY > middleLineY;
             const isOpen = dur >= 2;
             const isWhole = dur >= 3.9;
             const isDotted = Math.abs(dur - 3) < 0.05 || Math.abs(dur - 1.5) < 0.05;
@@ -351,8 +364,8 @@ export function renderScore(svgEl, piece, options = {}) {
               if (!ev.stop) accidentals.set(p.diatonicIndex, p.acc);
               if (!ev.stop && prior !== p.acc) {
                 g.appendChild(el('text', {
-                  x: nx - 15, y: ny + 4.5, 'font-size': 15, fill, 'font-family': 'serif',
-                }, p.acc === '#' ? '♯' : p.acc === 'b' ? '♭' : '♮'));
+                  x: nx - 19, y: ny, 'font-size': 39, fill, 'font-family': 'Bravura',
+                }, p.acc === '#' ? '\ue262' : p.acc === 'b' ? '\ue260' : '\ue261'));
               }
 
               // Notehead ellipse
@@ -423,28 +436,12 @@ function drawLedgerLines(group, x, y, staffTopY) {
   }
 }
 
-function drawRest(group, x, staffTopY, dur, color) {
-  if (dur >= 3.9) {
-    // Whole rest: hangs from 4th line (second from top)
-    group.appendChild(el('rect', {
-      x: x - 6, y: staffTopY + LINE_SPACING, width: 12, height: 5, fill: color, rx: 1,
-    }));
-  } else if (dur >= 1.9) {
-    // Half rest: sits on 3rd line (middle)
-    group.appendChild(el('rect', {
-      x: x - 6, y: staffTopY + 2 * LINE_SPACING - 5, width: 12, height: 5, fill: color, rx: 1,
-    }));
-  } else if (dur >= 0.9) {
-    // Quarter rest
-    group.appendChild(el('text', {
-      x: x - 4, y: staffTopY + 32, 'font-size': 28, fill: color, 'font-family': 'serif',
-    }, '𝄽'));
-  } else {
-    // Eighth rest
-    group.appendChild(el('text', {
-      x: x - 4, y: staffTopY + 28, 'font-size': 22, fill: color, 'font-family': 'serif',
-    }, '𝄾'));
-  }
+function drawRest(group,x,top,duration,fill,wholeBar){
+  const glyph=wholeBar||duration>=3.9?'\ue4e3':duration>=1.9?'\ue4e4':duration>=.9?'\ue4e5':duration>=.49?'\ue4e6':'\ue4e7'
+  const y=top+(glyph==='\ue4e3'?1:2)*LINE_SPACING
+  group.appendChild(el('text',{x,y,'text-anchor':'middle','font-family':'Bravura','font-size':42,fill},glyph))
+  if(!wholeBar&&[.75,1.5,3].includes(duration))
+    group.appendChild(el('circle',{cx:x+10,cy:top+1.5*LINE_SPACING,r:2,fill}))
 }
 
 /**
@@ -459,7 +456,7 @@ export function getPlayheadCoords(layout, globalBeat, svgEl) {
   const localBeat = Math.max(0, Math.min(bpm, globalBeat - measureIdx * bpm));
   const m = layout.measures[measureIdx];
 
-  const svgX = m.noteStartX + (localBeat / bpm) * (m.noteEndX - m.noteStartX);
+  const svgX = xAt(m,localBeat);
   const scale = svgEl.clientWidth / layout.width;
 
   return {

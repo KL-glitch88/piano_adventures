@@ -1,26 +1,46 @@
+import {Grand} from './grand.js'
 import { midiToFrequency } from './music-utils.js';
 
 export class AudioEngine {
   constructor() {
+    this.settings={master:80,room:15,click:50,voice:'grand'}; this.grand=new Grand(); this.voices=new Map();
     this.ctx = null;
     this.masterGain = null;
   }
 
-  silence() {
-    if (!this.masterGain) return;
-    this.masterGain.disconnect();
-    this.masterGain = this.ctx.createGain();
-    this.masterGain.gain.value = 0.65;
-    this.masterGain.connect(this.ctx.destination);
+  silence(){
+    this.revision=(this.revision||0)+1
+    for(const stop of [...this.voices.values()])stop()
+    this.voices.clear()
+    if(this.bus){
+      const bus=this.bus,wet=this.wet
+      wet.gain.setTargetAtTime(0,this.ctx.currentTime,.02)
+      bus.gain.setTargetAtTime(0,this.ctx.currentTime,.009)
+      setTimeout(()=>bus.disconnect(),90)
+      this.bus=null
+    }
   }
-
+  mixer(){
+    if(this.bus)return this.bus
+    const c=this.ctx,b=this.bus=c.createGain(),room=c.createConvolver(),wet=this.wet=c.createGain()
+    const ir=c.createBuffer(2,Math.floor(c.sampleRate*1.55),c.sampleRate)
+    for(let i=0;i<2;i++){
+      const a=ir.getChannelData(i)
+      for(let j=Math.floor(c.sampleRate*.018);j<a.length;j++)a[j]=(Math.random()*2-1)*(1-j/a.length)**3
+    }
+    room.buffer=ir;wet.gain.value=this.settings.room/100
+    b.connect(this.masterGain);b.connect(room).connect(wet).connect(this.masterGain)
+    return b
+  }
   ensureContext() {
     if (!this.ctx) {
       const AudioCtx = window.AudioContext || window.webkitAudioContext;
       this.ctx = new AudioCtx();
       this.masterGain = this.ctx.createGain();
-      this.masterGain.gain.value = 0.65;
-      this.masterGain.connect(this.ctx.destination);
+      this.masterGain.gain.value = this.settings.master/100;
+      const limit=this.ctx.createDynamicsCompressor()
+      limit.threshold.value=-9; limit.ratio.value=6; limit.attack.value=.003
+      this.masterGain.connect(limit).connect(this.ctx.destination);
     }
     if (this.ctx.state === 'suspended') {
       this.ctx.resume();
@@ -28,14 +48,43 @@ export class AudioEngine {
     return this.ctx;
   }
 
-  /**
-   * Play a warm synthesized piano tone for a given MIDI note.
-   */
-  playNote(midi, durationSec = 0.6, velocity = 0.72) {
+
+  playNote(midi,durationSec=.6,velocity=.72,balance=1,preview=false){
+    const c=this.ensureContext(),s=this.settings
+    if(!balance||!s.master)return
+    const voice=s.voice==='grand'&&this.grand.get(c,midi,velocity,s.layers)
+    if(!voice&&preview&&s.voice==='grand'){
+      const revision=this.revision
+      const loading=this.grand.load(c,Math.round(midi/3)*3,8)
+      Promise.race([loading,new Promise(resolve=>setTimeout(resolve,90))]).then(()=>{
+        if(revision===this.revision)this.playNote(midi,durationSec,velocity,balance)
+      })
+      return
+    }
+    if(!voice)return this.synth(midi,durationSec,velocity*balance)
+    const now=c.currentTime,d=Math.max(.045,durationSec)
+    const src=c.createBufferSource(),gain=c.createGain(),tone=c.createBiquadFilter()
+    src.buffer=voice.buffer;src.playbackRate.value=2**((midi-voice.root)/12)
+    tone.type='lowpass';tone.frequency.value=1600+velocity**1.6*14000
+    const level=balance*velocity*(voice.layer===4 ? 2 : voice.layer===12 ? .83 : 1.15)
+    gain.gain.setValueAtTime(level,now)
+    gain.gain.setTargetAtTime(0,now+d,midi<48 ? .105 : .065)
+    src.connect(tone).connect(gain).connect(this.mixer())
+    this.voices.get(midi)?.()
+    const release=()=>{
+      gain.gain.cancelAndHoldAtTime?.(c.currentTime)
+      gain.gain.setTargetAtTime(0,c.currentTime,.012)
+      src.stop(c.currentTime+.075)
+    }
+    this.voices.set(midi,release)
+    src.onended=()=>{if(this.voices.get(midi)===release)this.voices.delete(midi)}
+    src.start();src.stop(now+d+.72)
+  }
+  synth(midi,durationSec,velocity){
     const ctx = this.ensureContext();
     const now = ctx.currentTime;
     const freq = midiToFrequency(midi);
-    const dur = Math.max(0.08, Math.min(30, durationSec));
+    const dur = Math.max(0.08, durationSec);
     const gainPeak = Math.max(0.05, Math.min(0.45, velocity * 0.34));
 
     // Gentle lowpass filter that brightens on attack and warms on decay
@@ -74,7 +123,7 @@ export class AudioEngine {
     osc3Gain.connect(filter);
 
     filter.connect(env);
-    env.connect(this.masterGain);
+    env.connect(this.mixer());
 
     osc1.start(now);
     osc2.start(now);
@@ -90,6 +139,7 @@ export class AudioEngine {
    * Crisp woodblock-style metronome click.
    */
   playMetronomeClick(isDownbeat = false) {
+    if(!this.settings.click||!this.settings.master)return
     const ctx = this.ensureContext();
     const now = ctx.currentTime;
 
@@ -102,7 +152,7 @@ export class AudioEngine {
     osc.frequency.exponentialRampToValueAtTime(startFreq * 0.65, now + 0.045);
 
     env.gain.setValueAtTime(0.0001, now);
-    env.gain.linearRampToValueAtTime(isDownbeat ? 0.34 : 0.2, now + 0.003);
+    env.gain.linearRampToValueAtTime((isDownbeat ? 0.34 : 0.2)*this.settings.click/50, now + 0.003);
     env.gain.exponentialRampToValueAtTime(0.0001, now + 0.055);
 
     osc.connect(env);

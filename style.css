@@ -1,3 +1,4 @@
+@font-face{font-family:Bravura;src:url('Bravura.woff2') format('woff2');font-display:swap}
 *{box-sizing:border-box} [hidden]{display:none!important}
 :root{--ink:#172f3d;--teal:#14685f;--line:#d5deda;--gold:#edbf7a;--muted:#536873}
 body{margin:0;background:#edf1ef;color:var(--ink);font:15px/1.5 "Segoe UI",system-ui,sans-serif}
@@ -78,3 +79,21 @@ summary{color:var(--teal);cursor:pointer;font-weight:600}details li{margin:4px 0
  .keys .row{margin-bottom:4px}
  #keyboard{height:86px}
 }
+#installApp{display:flex;align-items:center;gap:5px;color:var(--gold);border-color:#ffffff40;min-height:40px}
+#installHelp img{border-radius:14px}
+#installHelp h2{margin:8px 0}
+@media(max-width:490px){nav{gap:4px}nav button{padding:8px 6px}#installApp{justify-content:center;min-width:40px}}
+@media(max-width:365px){#installApp span{display:none}}
+@media(display-mode:standalone){#installApp{display:none}}
+#sound{display:flex;align-items:center;gap:5px;color:var(--teal)}
+#soundBox{max-height:92dvh;padding:20px;overflow:auto}
+#soundBox h2{font:28px Georgia,serif;margin:0}
+#soundBox .heading{padding:0 0 10px}
+#soundBox label{margin:9px 0;flex-wrap:nowrap}
+#soundBox select{margin-left:auto;max-width:65%}
+#soundBox p,#route,#soundBox small{font-size:13px;line-height:1.4;color:var(--muted);margin:7px 0 12px}
+#soundBox #mix{background:#edf4f0;padding:3px 12px;border-radius:12px}
+#mix label{display:grid;grid-template-columns:80px 1fr 42px}
+#mix output{text-align:right;font-variant-numeric:tabular-nums}
+#mix input{min-width:0;width:100%;padding:0;accent-color:var(--teal)}
+#soundBox a{color:var(--teal)}
