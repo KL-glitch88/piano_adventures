@@ -332,12 +332,16 @@ export function renderScore(svgEl, piece, options = {}) {
         { key: 'lh', clef: 'bass', staffTopY: bassTopY, enabled: showLH, color: '#c2410c', mutedColor: '#cbd5e1' },
       ];
 
-      hands.forEach(({ key, clef:defaultClef, staffTopY, enabled, color, mutedColor }) => {
+      hands.forEach(({ key, clef:defaultClef, staffTopY, mutedColor }) => {
         const events = measure[key] || [];
         const accidentals = new Map();
-        const fill = enabled ? color : mutedColor;
+
 
         events.forEach((ev, evIdx) => {
+          if(ev.rest&&ev.node?.getAttribute?.('print-object')==='no')return
+          const hand=ev.hand||key
+          const {enabled,color}=hands[hand==='rh'?0:1]
+          const fill=enabled?color:mutedColor
           const clef=ev.clef||measure.clefs?.[key]||defaultClef
           const noteId = `m${mIdx}_${key}_${evIdx}`;
           const nx = ev.rest&&ev.duration===beatsPerMeasure ? (geometry.noteStartX+noteEndX)/2 : beatToX(Number(ev.beat) || 0);
@@ -349,18 +353,20 @@ export function renderScore(svgEl, piece, options = {}) {
             class: `note-group${selectedNoteId === noteId ? ' selected-edit' : ''}`,
             'data-note-id': noteId,
             'data-measure': mIdx,
-            'data-hand': key,'data-clef':clef,
+            'data-hand':hand,'data-staff':key==='rh'?1:2,'data-clef':clef,
           });
 
           if (onNoteClick) {
             g.addEventListener('click', (e) => {
               e.stopPropagation();
-              onNoteClick({ noteId, measureIndex: mIdx, hand: key, evIndex: evIdx, event: ev, clientX: e.clientX, clientY: e.clientY });
+              onNoteClick({ noteId, measureIndex: mIdx, hand, staff:key, evIndex: evIdx, event: ev, clientX: e.clientX, clientY: e.clientY });
             });
           }
 
           if (isRest) {
-            drawRest(g, nx, staffTopY, dur, enabled ? '#64748b' : '#cbd5e1',dur===beatsPerMeasure);
+            const overlap=events.some(e=>!e.rest&&e.beat<ev.beat+dur&&e.beat+e.duration>ev.beat)
+            const offset=overlap?(ev.node?.querySelector('voice')?.textContent==='2'?30:-30):0
+            drawRest(g, nx, staffTopY+offset, dur, enabled ? '#64748b' : '#cbd5e1',dur===beatsPerMeasure);
           } else {
             // Sort pitches low -> high
             pitches.sort((a, b) => a.diatonicIndex - b.diatonicIndex);

@@ -317,3 +317,12 @@ test('Ties crossing a short bar and octave spans use cumulative score time',()=>
  applyOctaves(s.measures,s.size,[{at:3.5,hand:'rh',type:'down',size:8},{at:4,hand:'rh',type:'stop'}])
  assert.equal(s.measures[2].rh[0].displaySteps,-7)
 })
+
+test('Shared staff splits a chord by playing hand for practice and automatic guide',()=>{
+ const score={size:1,measures:[{at:0,size:1,timeSignature:'1/4'}],end:1,
+  attacks:['lh','rh'].map((hand,i)=>({hand,staff:'rh',midi:60+i*4,at:0,len:1,ids:['m0_rh_'+i]}))}
+ const bar=selection(score,[0])
+ assert.deepEqual(bar.notes('lh').map(n=>n.midi),[60])
+ assert.deepEqual(bar.notes(guideHand('auto','lh')).map(n=>n.midi),[64])
+ assert.equal(bar.notes('both').length,2)
+})

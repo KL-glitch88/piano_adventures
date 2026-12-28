@@ -216,3 +216,6 @@ body.reading :is(header,#work>.heading,#notice,.keys){display:none}
  .waitAward #stars,.waitAward #rank{font-size:24px}
  .waitAward .report{padding:10px}
 }
+
+.review-note{display:grid;gap:3px;align-self:start}
+.review-note select{width:100%;min-width:0;font-weight:700}

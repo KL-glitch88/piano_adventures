@@ -5,6 +5,22 @@ const text=(el,key)=>el.querySelector(key)?.textContent.trim()
 const close=(a,b)=>Math.abs(a-b)<.001
 export const hands=['rh','lh']
 export const lengthOf=s=>parseTimeSignature(s).beatsPerMeasure
+// Staff keys keep the legacy rh/lh layout buckets. Only event.hand drives practice.
+const handTag='play > other-play[type="piano-adventures-hand"]'
+export function setHand(event,hand){
+ if(event.rest||event.stop||!hands.includes(hand))throw Error('Choose a hand on the first note of a tie.')
+ const n=event.node,doc=n.ownerDocument
+ for(const tag of n.querySelectorAll(handTag))tag.remove()
+ let play=n.querySelector('play')
+ if(!play){
+  play=doc.createElement('play')
+  n.insertBefore(play,n.querySelector('listen'))
+ }
+ const tag=doc.createElement('other-play')
+ tag.setAttribute('type','piano-adventures-hand')
+ tag.textContent=hand.toUpperCase()
+ play.append(tag)
+}
 export function readScore(xml){
  const doc=new DOMParser().parseFromString(xml,'application/xml')
  if(doc.querySelector('parsererror')||doc.documentElement.localName!=='score-partwise') throw Error('Choose a valid partwise MusicXML score.')
@@ -71,25 +87,41 @@ export function readScore(xml){
    if(tag!=='note'||n.querySelector('grace'))continue
    const beat=n.querySelector('chord')?last:pos
    if(!n.querySelector('chord')){last=pos;pos+=duration}
-   const hand=bass||text(n,'staff')==='2'?'lh':'rh',rest=!!n.querySelector('rest')
+   const staff=bass||text(n,'staff')==='2'?'lh':'rh',rest=!!n.querySelector('rest')
    const alt=Number(text(n,'alter')||0)
    if(![0,1,-1].includes(alt))throw Error('Unsupported accidental in bar '+(i+1))
    const pitch=rest?null:parsePitch(text(n,'step')+(alt===1?'#':alt===-1?'b':'')+text(n,'octave'))
    if(!rest&&(!pitch||pitch.midi<21||pitch.midi>108))throw Error('Invalid piano pitch in bar '+(i+1))
    if(!Number.isFinite(duration)||duration<=0)throw Error('Invalid duration in bar '+(i+1))
-   const ev={beat,duration,rest,pitches:rest?[]:[pitch.name],node:n,div,hand,i,id:'m'+i+'_'+hand+'_'+m[hand].length}
-   m[hand].push(ev)
+   const tags=rest?[]:[...n.querySelectorAll(handTag)].map(t=>t.textContent.trim().toLowerCase())
+   const valid=tags.length===1&&hands.includes(tags[0])
+   if(tags.length&&!valid)issues.push({i,msg:'Check invalid or duplicate hand assignment on '+pitch.name})
+   const hand=valid?tags[0]:staff
+   const ev={beat,duration,rest,staff,pitches:rest?[]:[pitch.name],node:n,div,hand,i,id:'m'+i+'_'+staff+'_'+m[staff].length}
+   m[staff].push(ev)
    if(rest)continue
-   const key=hand+'-'+(text(n,'voice')||1)+'-'+pitch.midi
-   const start=m.at+beat, prev=ties.get(key)
+   const suffix='-'+(text(n,'voice')||1)+'-'+pitch.midi
+   const key=staff+suffix,start=m.at+beat
+   let prev=ties.get(key)
    ev.stop=!!n.querySelector('tie[type="stop"],tied[type="stop"]')
    ev.start=!!n.querySelector('tie[type="start"],tied[type="start"]')
+   // A voice can move between staves while holding the same key.
+   if(ev.stop&&!prev){
+    const other=(staff==='rh'?'lh':'rh')+suffix
+    const candidate=ties.get(other)
+    if(candidate&&close(candidate.at+candidate.len,start)){
+     prev=candidate
+     ties.delete(other)
+    }
+   }
    let a
    if(ev.stop&&prev&&close(prev.at+prev.len,start)){
+    if(valid&&hand!==prev.hand)issues.push({i,msg:'Hand differs across tie on '+pitch.name})
+    ev.hand=prev.hand
     a=prev;a.len+=duration;a.ids.push(ev.id)
    }else{
     if(ev.stop)issues.push({i,msg:'Unmatched tie on '+pitch.name})
-    a={at:start,len:duration,midi:pitch.midi,hand,ids:[ev.id]};attacks.push(a)
+    a={at:start,len:duration,midi:pitch.midi,hand,staff,ids:[ev.id]};attacks.push(a)
    }
    if(ev.start)ties.set(key,a);else ties.delete(key)
   }
@@ -100,7 +132,7 @@ export function readScore(xml){
   for(const h of hands){
    if(!m[h].length)continue
    const end=Math.max(...m[h].map(n=>n.beat+n.duration))
-   if(!close(end,size)||m[h].some(e=>e.beat<-.001))issues.push({i,msg:(h==='rh'?'Right':'Left')+' spans '+Number(end.toFixed(3))+' of '+size+' beats'})
+   if(!close(end,size)||m[h].some(e=>e.beat<-.001))issues.push({i,msg:(h==='rh'?'Upper':'Lower')+' staff spans '+Number(end.toFixed(3))+' of '+size+' beats'})
   }
  }
  const {timeSignature,size}=measures[0]
@@ -129,7 +161,10 @@ export function compare(a,b){
    for(const h of hands)if(sig(m,h)!==sig(other,h)){
     const pitches=bar=>bar[h].flatMap(e=>e.pitches).join(',')
     const kind=pitches(m)===pitches(other)?'rhythm or tie':'pitch'
-    list.push({i,msg:(h==='rh'?'Right':'Left')+' · '+kind,hand:h,kind})
+    list.push({i,msg:(h==='rh'?'Upper':'Lower')+' staff · '+kind,hand:h,kind})
+   }else{
+    const assignments=bar=>bar[h].filter(e=>!e.rest).map(e=>[e.beat,e.pitches,e.hand].join('/')).sort().join(',')
+    if(assignments(m)!==assignments(other))list.push({i,msg:'Practice hand differs',kind:'hand'})
    }
   })
  }

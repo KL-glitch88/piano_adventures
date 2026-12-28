@@ -1,7 +1,7 @@
 import {clefSummary} from './clefs.js'
 import {selection,barLabel,parseBars} from './bar-selection.js'
 import {setupSound} from './sound.js'
-import {readScore,compare,guideHand,Take,gradeWait,gems,gradeTake,ranks,playWindowMs,editPitch,exercise,hands} from './score.js'
+import {readScore,compare,guideHand,Take,gradeWait,gems,gradeTake,ranks,playWindowMs,editPitch,setHand,exercise,hands} from './score.js'
 import {renderScore,getPlayheadCoords} from './score-renderer.js'
 import {MidiEngine} from './midi-engine.js'
 import {AudioEngine} from './audio-engine.js'
@@ -35,7 +35,7 @@ function refresh(){
  const pending=new Set(flags.map(f=>f.i).filter(i=>!book.seen.includes(i)))
  put('flags',pending.size||'')
  $('notice').hidden=!pending.size&&!a.issues.length
- put('notice',pending.size+' bars to check. '+(a.issues.length?'Primary score has timing or tie warnings. ':'')+'Open Review to compare the notation before practice.')
+ put('notice',pending.size+' bars to check. '+(a.issues.length?'Primary score has notation warnings. ':'')+'Open Review to compare the notation before practice.')
  $('download').title='Export the current primary MusicXML'
 }
 function openBook(item,tab='studio'){
@@ -214,18 +214,33 @@ function review(i){
   if(!m){el(d,'p','Missing bar');continue}
   for(const hand of hands){
    const row=el(d,'div','');row.className='row'
-   el(row,'b',hand==='rh'?'Right':'Left').className=hand[0]
+   el(row,'b',hand==='rh'?'Upper staff':'Lower staff')
    el(row,'small',clefSummary(m,hand))
    for(const ev of m[hand]){
     const name=(ev.rest?'Rest':ev.pitches[0])+(ev.stop?' ↝':'')+' · '+Number(ev.duration.toFixed(3))
-    const btn=el(row,'button',name,()=>correct(ev))
+    const cell=el(row,'div','')
+    cell.className='review-note'
+    const btn=el(cell,'button',name,()=>correct(ev))
+    if(!ev.rest){
+     const pick=el(cell,'select','')
+     pick.setAttribute('aria-label','Hand for '+ev.pitches[0]+' at beat '+(ev.beat+1))
+     for(const h of hands)el(pick,'option',h==='rh'?'Right':'Left').value=h
+     pick.value=ev.hand
+     pick.className=ev.hand[0]
+     pick.disabled=s!==a||ev.stop
+     pick.onchange=()=>{
+      setHand(ev,pick.value)
+      undo.push(book.xml);redo=[]
+      updateXml(new XMLSerializer().serializeToString(a.doc))
+     }
+    }
     btn.title='Beat '+(ev.beat+1)+' · '+ev.duration+' quarter beats'
     btn.disabled=s!==a||ev.rest||ev.start||ev.stop
    }
   }
   for(const f of s.issues.filter(f=>f.i===idx))el(d,'p',f.msg)
  }
- el(d,'p','Values are quarter-note beats. Select a primary pitch to edit it. Ties and rests are read-only. Marking a bar reviewed keeps the primary notes.')
+ el(d,'p','Select a pitch to edit it. Choose the playing hand below each note. This keeps the printed staff and pitch unchanged. For ties, change the first note. Durations are in quarter beats.')
  const src=$('source')
  const href=url+'#page='+pageOf(idx)+'&view=FitH'
  if(!url)src.replaceChildren()
