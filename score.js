@@ -1,3 +1,4 @@
+import {boundary,barAt} from './meter.js'
 import {parsePitch,parseTimeSignature,midiToPitch,keyFromFifths} from './music-utils.js'
 import {readClef,finishClefs,clefSummary} from './clefs.js'
 const text=(el,key)=>el.querySelector(key)?.textContent.trim()
@@ -11,20 +12,27 @@ export function readScore(xml){
  if(parts.length!==1)throw Error('This edition needs one piano part with one or two staves.')
  const title=text(doc,'work-title')||text(doc,'movement-title')||'Untitled score'
  const bpm=Number(doc.querySelector('sound[tempo]')?.getAttribute('tempo')||text(doc,'per-minute'))||null
- const meters=[...doc.querySelectorAll('attributes > time')].map(t=>text(t,'beats')+'/'+text(t,'beat-type'))
- const timeSignature=meters[0]||'4/4'
- if(!/^\d+\/[1-9]\d*$/.test(timeSignature)||!lengthOf(timeSignature)||meters.some(m=>m!==timeSignature))throw Error('Only a single, regular time signature is supported.')
- const size=lengthOf(timeSignature), measures=[],issues=[], ties=new Map(), attacks=[]
+ const measures=[],issues=[],ties=new Map(),attacks=[]
+ let current='4/4',elapsed=0
  let div=1,page=1,keySignature='C'
  const bass=!Array.from(doc.querySelectorAll('staff')).some(n=>n.textContent.trim()==='2') && text(doc,'clef > sign')==='F'
  const active={rh:'treble',lh:'bass'}
  const octaveMarks=[]
  let carry=[]
- if(!meters.length)issues.push({i:0,msg:'No meter found. Check the assumed 4/4.'})
+
  for(const bar of parts[0].querySelectorAll(':scope > measure')){
   const i=measures.length
   if(i&&bar.querySelector('print[new-page="yes"]'))page++
-  const m={rh:[],lh:[],page,bar,keySignature,clefs:{...active},changes:carry};measures.push(m)
+  const times=[...bar.querySelectorAll('attributes > time')]
+  if(!i&&!times.length)issues.push({i:0,msg:'No opening meter. Check the assumed 4/4.'})
+  const signatures=times.map(t=>text(t,'beats')+'/'+text(t,'beat-type'))
+  if(times.some(t=>t.querySelectorAll('beats').length!==1||t.querySelectorAll('beat-type').length!==1)||
+     signatures.some(sig=>sig!==signatures[0]||!/^([1-9]\d?)\/(1|2|4|8|16|32|64)$/.test(sig)))
+   throw Error('Unsupported or conflicting time signatures in bar '+(i+1)+'.')
+  current=signatures[0]||current
+  const size=lengthOf(current)
+  const m={at:elapsed,timeSignature:current,size,rh:[],lh:[],page,bar,keySignature,clefs:{...active},changes:carry};measures.push(m)
+  elapsed+=size
   let pos=0,last=0
   for(const n of bar.children){
    const tag=n.localName
@@ -50,7 +58,7 @@ export function readScore(xml){
    }
    if(tag==='direction'){
     const hand=bass||text(n,'staff')==='2'?'lh':'rh'
-    const at=i*size+pos+Number(text(n,'offset')||0)/div
+    const at=m.at+pos+Number(text(n,'offset')||0)/div
     for(const mark of n.querySelectorAll('octave-shift')){
      if(Number.isFinite(at))octaveMarks.push({at,hand,type:mark.getAttribute('type'),
       number:mark.getAttribute('number')||'1',size:Number(mark.getAttribute('size')||8)})
@@ -73,7 +81,7 @@ export function readScore(xml){
    m[hand].push(ev)
    if(rest)continue
    const key=hand+'-'+(text(n,'voice')||1)+'-'+pitch.midi
-   const start=i*size+beat, prev=ties.get(key)
+   const start=m.at+beat, prev=ties.get(key)
    ev.stop=!!n.querySelector('tie[type="stop"],tied[type="stop"]')
    ev.start=!!n.querySelector('tie[type="start"],tied[type="start"]')
    let a
@@ -95,21 +103,23 @@ export function readScore(xml){
    if(!close(end,size)||m[h].some(e=>e.beat<-.001))issues.push({i,msg:(h==='rh'?'Right':'Left')+' spans '+Number(end.toFixed(3))+' of '+size+' beats'})
   }
  }
+ const {timeSignature,size}=measures[0]
+ const meters=[...new Set(measures.map(m=>m.timeSignature))]
  applyOctaves(measures,size,octaveMarks)
  if(!attacks.length)throw Error('This score has no playable notes.')
- for(const tie of ties.values())issues.push({i:Math.floor(tie.at/size),msg:'Tie continues beyond available music'})
- return {title,composer:text(doc,'creator[type="composer"]')||'',keySignature:measures[0].keySignature,timeSignature,size,bpm,measures,attacks,issues,doc}
+ for(const tie of ties.values())issues.push({i:barAt(measures,tie.at),msg:'Tie continues beyond available music'})
+ return {title,composer:text(doc,'creator[type="composer"]')||'',keySignature:measures[0].keySignature,timeSignature,size,meters,end:elapsed,bpm,measures,attacks,issues,doc}
 }
 
 const sig=(m,h)=>m[h].map(e=>[e.beat.toFixed(4),e.duration.toFixed(4),...e.pitches,!!e.start,!!e.stop].join('/')).sort().join(',')
 export function compare(a,b){
  const list=a.issues.map(e=>({...e,source:'Primary'}))
  if(b){
-  if(a.timeSignature!==b.timeSignature)list.push({i:0,msg:'Meter differs · '+a.timeSignature+' vs '+b.timeSignature})
   if(a.measures.length!==b.measures.length)list.push({i:0,msg:'Bar counts differ. Check alignment before comparing.'})
   a.measures.forEach((m,i)=>{
    const other=b.measures[i]
    if(!other){list.push({i,msg:'Missing from second scan'});return}
+   if(m.timeSignature!==other.timeSignature)list.push({i,msg:'Meter differs · '+m.timeSignature+' vs '+other.timeSignature})
    if(m.keySignature!==other.keySignature&&(!i||m.keySignature!==a.measures[i-1].keySignature||other.keySignature!==b.measures[i-1].keySignature))
     list.push({i,msg:'Key differs · '+m.keySignature+' vs '+other.keySignature})
    for(const h of hands){
@@ -126,7 +136,7 @@ export function compare(a,b){
  return list
 }
 export function range(score,lo,hi,hand){
- const start=lo*score.size,end=hi*score.size
+ const start=boundary(score,lo),end=boundary(score,hi)
  return score.attacks.filter(a=>(hand==='both'||hand===a.hand)&&a.at<end&&a.at+a.len>start+.0001)
  .map(a=>({...a,at:Math.max(start,a.at),len:Math.min(end,a.at+a.len)-Math.max(start,a.at)}))
  .sort((a,b)=>a.at-b.at)
@@ -233,9 +243,9 @@ export function applyOctaves(measures,size,marks){
   }
   if(!start||at<=start.at)continue
   const events=[]
-  for(let i=Math.max(0,Math.floor(start.at/size));i<measures.length&&i*size<at;i++){
+  for(let i=measures[0]?.at!=null?barAt(measures,start.at):Math.max(0,Math.floor(start.at/size));i<measures.length&&(measures[i].at??i*size)<at;i++){
    for(const ev of measures[i][hand]){
-    const beat=i*size+ev.beat
+    const beat=(measures[i].at??i*size)+ev.beat
     if(!ev.rest&&beat>=start.at-1e-6&&beat<at-1e-6)events.push({ev,beat})
    }
   }

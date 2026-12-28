@@ -1,3 +1,4 @@
+import {boundary,barAt,pulseAt} from './meter.js'
 import {range} from './score.js'
 import {performancePlan} from './performance.js'
 
@@ -26,18 +27,26 @@ export const barLabel=bars=>runs(bars).map(({start,end})=>start+1===end?String(e
 
 // Keep consecutive bars together so ties and sustain survive within a passage.
 export function selection(score,bars){
- const {size}=score
+ const edge=i=>boundary(score,i)
  const sections=runs(bars)
  let length=0
  for(const s of sections){
-  s.offset=s.start*size-length
-  length+=(s.end-s.start)*size
+  s.offset=edge(s.start)-length
+  length+=edge(s.end)-edge(s.start)
   s.until=length
  }
+ let cursor=0
+ const timeline=bars.map(index=>{
+  const at=cursor
+  cursor+=edge(index+1)-edge(index)
+  return {at,index,timeSignature:score.measures?.[index]?.timeSignature||score.timeSignature}
+ })
+ const current=beat=>timeline[barAt(timeline,beat)]
+ const pulse=beat=>pulseAt(current(beat),beat)
  function original(beat){
   if(beat>=length)return length+sections.at(-1).offset-1e-7
-  const i=Math.floor(beat/size)
-  return beat+(bars[i]-i)*size
+  const m=current(beat)
+  return edge(m.index)+(beat-m.at)
  }
  function notes(hand){
   return sections.flatMap(s=>range(score,s.start,s.end,hand).map(n=>{
@@ -51,15 +60,15 @@ export function selection(score,bars){
  // Read expression at the original score beats, skipping elapsed time in gaps.
  function listen(items,settings){
   const raw=items.map(n=>({...n,at:n.sourceAt}))
-  const plan=performancePlan(score,raw,settings,sections.at(-1).end*size)
+  const plan=performancePlan(score,raw,settings,edge(sections.at(-1).end))
   items.forEach((n,i)=>{
    n.velocity=raw[i].velocity
    n.off=Math.min(n.until,n.at+(raw[i].off-n.sourceAt))
   })
   let elapsed=0
   const clock=sections.map(s=>{
-   const from=plan.time(s.start*size),shift=from-elapsed
-   elapsed+=plan.time(s.end*size)-from
+   const from=plan.time(edge(s.start)),shift=from-elapsed
+   elapsed+=plan.time(edge(s.end))-from
    return {...s,shift,elapsed}
   })
   return {
@@ -75,5 +84,5 @@ export function selection(score,bars){
    }
   }
  }
- return {length,original,notes,listen,label:barLabel(bars),multiple:sections.length>1}
+ return {length,original,current,pulse,notes,listen,label:barLabel(bars),multiple:sections.length>1}
 }

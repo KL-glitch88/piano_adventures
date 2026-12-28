@@ -30,8 +30,9 @@ export function pdfPages(pages,selection,layout='auto'){
 export async function validateReview(meta,score,file){
  const fail=reason=>{throw Error('Review import: '+reason)}
  if(meta.format!=='piano-adventures/1'||!['verified','partial'].includes(meta.status))fail('unsupported report format or status.')
+ const meters=score.meters||[score.timeSignature]
  if(meta.title!==score.title||meta.measures_by_part?.length!==1||meta.measures_by_part[0]!==score.measures.length||
-    meta.meters?.length!==1||meta.meters[0]!==score.timeSignature||meta.pitched_notes!==score.doc.querySelectorAll('note > pitch').length)fail('title, meter or counts differ from the score.')
+    !Array.isArray(meta.meters)||meta.meters.length!==meters.length||!meters.every(m=>meta.meters.includes(m))||meta.pitched_notes!==score.doc.querySelectorAll('note > pitch').length)fail('title, meter or counts differ from the score.')
  const hash=await crypto.subtle.digest('SHA-256',await file.arrayBuffer())
  const digest=Array.from(new Uint8Array(hash),x=>x.toString(16).padStart(2,'0')).join('')
  if(meta.sha256!==digest)fail('the XML differs from the reviewed file. Select the original pair or import XML alone as unverified.')

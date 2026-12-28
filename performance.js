@@ -1,12 +1,17 @@
+import {barAt,boundary} from './meter.js'
 // Build a separate playback plan. Scoring always uses the original beats.
 const dynamic={ppp:.24,pp:.32,p:.43,mp:.53,mf:.63,f:.74,ff:.86,fff:.96}
 export function performancePlan(score,notes,settings,end){
  const expressive=settings.expression, size=score.size
+ const timed=score.measures[0]?.at!=null
+ const indexAt=x=>timed?barAt(score.measures,x):Math.floor(x/size)
+ const sizeAt=x=>score.measures[indexAt(x)]?.size??size
  let similarFrom=Infinity
  const marks=[],pedals=[],holds=[],events=new Map(),slurs=new Set()
  let divisions=1
  for(const [i,m] of score.measures.entries()){
-  let cursor=i*size
+  const start=boundary(score,i)
+  let cursor=start
   for(const node of m.bar.children){
    const get=s=>node.querySelector(s)?.textContent.trim()
    if(node.localName==='attributes')divisions=Number(get('divisions'))||divisions
@@ -33,7 +38,7 @@ export function performancePlan(score,notes,settings,end){
     if(s.getAttribute('type')==='start'){slurs.add(key);legato=true}
    }
    events.set(e.id,{legato,short:!!e.node.querySelector('staccato,staccatissimo'),accent:!!e.node.querySelector('accent,strong-accent')})
-   if(e.node.querySelector('fermata'))holds.push([i*size+e.beat,i*size+e.beat+e.duration])
+   if(e.node.querySelector('fermata'))holds.push([start+e.beat,start+e.beat+e.duration])
   }
  }
  marks.sort((a,b)=>a.at-b.at);pedals.sort((a,b)=>a.at-b.at)
@@ -42,7 +47,7 @@ export function performancePlan(score,notes,settings,end){
   if(m.level)levels.push({at:m.at,value:m.level})
   if(m.ramp){
    const next=marks.slice(i+1).find(x=>x.level||x.ramp||x.wedge==='stop')
-   const until=Math.min(next?.at??Infinity,m.at+4*size)
+   const until=Math.min(next?.at??Infinity,timed?boundary(score,Math.min(score.measures.length,indexAt(m.at)+4)):m.at+4*size)
    const last=levels.at(-1)
    last.until=until;last.from=m.at
    last.target=next?.at===until&&next.level?next.level:Math.max(.22,Math.min(.95,last.value+m.ramp*.18))
@@ -59,7 +64,7 @@ export function performancePlan(score,notes,settings,end){
   const x=k/resolution
   while(t<tempos.length&&tempos[t].at<=x){const m=tempos[t++];slow=m.word.includes('a tempo')?null:m.at}
   while(h<holds.length&&holds[h][1]<=x)h++
-  const stretch=(slow===null?1:1+.38*Math.min(1,(x-slow)/size))*(holds[h]?.[0]<=x?1.55:1)
+  const stretch=(slow===null?1:1+.38*Math.min(1,(x-slow)/sizeAt(slow)))*(holds[h]?.[0]<=x?1.55:1)
   grid[k+1]=grid[k]+(expressive?stretch:1)/resolution
  }
  const time=x=>{const f=Math.min(grid.length-1,Math.max(0,x*resolution)),k=Math.floor(f);return grid[k]+(f-k)*((grid[k+1]??grid[k])-grid[k])}
@@ -77,7 +82,7 @@ export function performancePlan(score,notes,settings,end){
   n.velocity=expressive?Math.min(1,v+(e.accent ? .12 : 0)):.61
   const gate=n.ids.length>1?1:expressive?(e.short ? .42 : e.legato ? 1.025 : .95):1
   let off=n.at+n.len*gate
-  if(settings.pedal==='bar'||(settings.pedal==='score'&&n.at>=similarFrom&&n.at>=pedals.at(-1)?.at))off=Math.max(off,(Math.floor((n.at+n.len-.0001)/size)+1)*size)
+  if(settings.pedal==='bar'||(settings.pedal==='score'&&n.at>=similarFrom&&n.at>=pedals.at(-1)?.at))off=Math.max(off,boundary(score,indexAt(n.at+n.len-.0001)+1))
   if(settings.pedal==='score'){
    const idx=pedals.findIndex(p=>p.at>=Math.min(off,n.at+n.len)-.0001)
    const prior=pedals[(idx<0?pedals.length:idx)-1]

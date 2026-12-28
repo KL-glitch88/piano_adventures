@@ -44,6 +44,9 @@ test('Review pairing rejects mismatches and surfaces unresolved issues',async()=
  const score={doc,title:'Example',timeSignature:'4/4',measures:[{bar:doc}],issues:[]}
  const meta={format:'piano-adventures/1',title:'Example',status:'verified',sha256,meters:['4/4'],measures_by_part:[1],pitched_notes:1,pages:[{pdf_page:1,first_measure:1,last_measure:1,pitched_notes:1}],changes:[],unresolved:[]}
  assert.equal((await validateReview(meta,score,file)).status,'verified')
+ const mixed={...score,meters:['4/4','3/8']}
+ assert.equal((await validateReview({...meta,meters:['3/8','4/4']},mixed,file)).status,'verified')
+ await assert.rejects(validateReview(meta,mixed,file),/meter/)
  await assert.rejects(validateReview(meta,score,new Blob(['other'])),/differs/)
  await assert.rejects(validateReview({...meta,pages:[]},score,file),/incomplete/)
  meta.unresolved.push({bar:1,message:'Check fingering'})
@@ -269,4 +272,48 @@ test('Wait accepts chord notes in any order and counts a duplicate once',()=>{
  for(const key of [67,60,60,64])t.press(key,0,null)
  assert.equal(gradeWait(t).wrong,1)
  assert.equal(gradeWait(t).name,gems[1].name)
+})
+
+import {barAt,boundary} from './meter.js'
+import {getPlayheadCoords} from './score-renderer.js'
+function mixedFixture(){
+ const measures=[
+  {at:0,timeSignature:'4/8',size:2},
+  {at:2,timeSignature:'3/8',size:1.5},
+  {at:3.5,timeSignature:'4/8',size:2},
+  {at:5.5,timeSignature:'3/4',size:3}
+ ].map(m=>({...m,rh:[],lh:[],bar:{children:[]}}))
+ return {measures,size:2,end:8.5,attacks:measures.map(({at},i)=>({at,hand:'rh',len:.5,midi:60+i,ids:[]}))}
+}
+test('Mixed meter boundaries and cursor agree at fractional beats',()=>{
+ const score=mixedFixture()
+ assert.equal(boundary(score,4),8.5)
+ const measures=score.measures.map(m=>({...m,beatsPerMeasure:m.size,systemIndex:0,slots:[],baseX:0,noteEndX:100,yTop:0,yBottom:120}))
+ for(const [beat,i] of [[0,0],[1.99,0],[2,1],[3.49,1],[3.5,2],[5.5,3],[8.5,3]]){
+  assert.equal(barAt(measures,beat),i)
+  assert.equal(getPlayheadCoords({measures,width:100,systems:[{bassTopY:60}]},beat,{clientWidth:100}).measureIndex,i)
+ }
+})
+test('Mixed meter selection preserves pulse and accents across skipped bars',()=>{
+ const p=selection(mixedFixture(),[1,3])
+ assert.equal(p.length,4.5)
+ assert.deepEqual([0,.5,1,1.5,2.5,3.5].map(x=>p.pulse(x).accent),[true,false,false,true,false,false])
+ assert.deepEqual(p.notes('both').map(n=>n.at),[0,1.5])
+ assert.equal(p.original(1.5),5.5)
+ assert.equal(p.pulse(2).at,1.5)
+})
+test('Mixed meter Listen clips pedal sustain to the end of each actual bar',()=>{
+ const p=selection(mixedFixture(),[0,1,2,3]),notes=p.notes('both')
+ const plan=p.listen(notes,{expression:true,pedal:'bar'})
+ assert.deepEqual(notes.map(n=>n.off),[2,3.5,5.5,8.5])
+ assert.ok(Math.abs(plan.time(p.length)-8.5)<1e-6)
+})
+test('Ties crossing a short bar and octave spans use cumulative score time',()=>{
+ const s=mixedFixture()
+ s.attacks=[{at:1.5,len:2.5,hand:'rh',midi:60,ids:['m0_rh_0','m1_rh_0','m2_rh_0']}]
+ const clipped=selection(s,[1,2]).notes('both')
+ assert.deepEqual([clipped.length,clipped[0].len,clipped[0].at],[1,2,0])
+ s.measures[2].rh.push({beat:0})
+ applyOctaves(s.measures,s.size,[{at:3.5,hand:'rh',type:'down',size:8},{at:4,hand:'rh',type:'stop'}])
+ assert.equal(s.measures[2].rh[0].displaySteps,-7)
 })

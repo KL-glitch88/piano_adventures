@@ -31,7 +31,7 @@ function refresh(){
  put('status',label(book))
  $('status').className='badge '+(book.edited?'edited':book.report?.status||'raw')
  put('title',book.title)
- put('subtitle',[a.composer||b?.composer, a.measures.length+' bars',a.timeSignature,book.primary+(b?' + '+book.secondary:'')].filter(Boolean).join('   ·   '))
+ put('subtitle',[a.composer||b?.composer, a.measures.length+' bars',a.meters.join(' · '),book.primary+(b?' + '+book.secondary:'')].filter(Boolean).join('   ·   '))
  const pending=new Set(flags.map(f=>f.i).filter(i=>!book.seen.includes(i)))
  put('flags',pending.size||'')
  $('notice').hidden=!pending.size&&!a.issues.length
@@ -127,7 +127,7 @@ $('form').onsubmit=async e=>{
  }catch(err){put('error',err.message)}finally{$('submit').disabled=false}
 }
 function pageOf(i){return Number(book.pages?.find(p=>p.first_measure<=i+1&&p.last_measure>=i+1)?.pdf_page)||a.measures[i].page}
-$('pdf').onclick=()=>window.open(url+'#page='+pageOf(view==='review'?idx:Math.min(a.measures.length-1,Math.floor(passage.original(position)/a.size))),'_blank','noopener')
+$('pdf').onclick=()=>window.open(url+'#page='+pageOf(view==='review'?idx:passage.current(position).index),'_blank','noopener')
 $('download').onclick=()=>{
  const link=document.createElement('a');link.download=book.title+'.musicxml'
  link.href=URL.createObjectURL(new Blob([book.xml],{type:'application/vnd.recordare.musicxml+xml'}));link.click();setTimeout(()=>URL.revokeObjectURL(link.href),2000)
@@ -138,11 +138,26 @@ function updateXml(xml){
  persist(book);refresh();setBars(chosen);review(idx)
 }
 function meter(){
- const sig=prompt('Time signature for the entire score, e.g. 3/4. Original note lengths will be preserved.',a.timeSignature)
- if(!sig||sig===a.timeSignature)return
+ const mixed=a.meters.length>1
+ const active=a.measures[idx].timeSignature
+ const scope=mixed?'bar '+(idx+1)+' until the next written meter':'the entire score'
+ const sig=prompt('Time signature for '+scope+'. Original note lengths will be preserved.',active)
+ if(!sig||sig===active)return
  if(!/^([1-9]|1[0-9])\/(2|4|8|16)$/.test(sig))return notify('Enter a regular meter such as 3/4.')
  const [num,den]=sig.split('/')
- const meters=a.doc.querySelectorAll('attributes > time')
+ let meters=a.doc.querySelectorAll('attributes > time')
+ if(mixed){
+  const bar=a.measures[idx].bar
+  meters=bar.querySelectorAll('attributes > time')
+  if(!meters.length){
+   let attrs=bar.querySelector('attributes')
+   if(!attrs){attrs=a.doc.createElement('attributes');bar.prepend(attrs)}
+   const time=a.doc.createElement('time')
+   time.append(a.doc.createElement('beats'),a.doc.createElement('beat-type'))
+   attrs.insertBefore(time,attrs.querySelector('staves,clef,staff-details,transpose'))
+   meters=[time]
+  }
+ }
  if(!meters.length)return notify('This file has no time signature. Add it in a notation editor.')
  for(const t of meters){
   t.querySelector('beats').textContent=num
@@ -187,13 +202,14 @@ function review(i){
   el(panel,'summary',book.edited?'Original review · score edited since import':'Verification report · '+book.report.changes.length+' changes')
   panel.open=true
   el(panel,'p','Review status comes from the supplied report. The app checks the file match and bar counts.')
+  if(a.meters.length>1)el(panel,'p','Mixed meter is supported. This score uses '+a.meters.join(' and ')+'. The original review notes are preserved below.')
   const changes=el(panel,'ul','')
   for(const c of book.report.changes)el(changes,'li',c)
   for(const c of book.report.unresolved)el(panel,'button','Bar '+c.bar+' · '+c.message,()=>review(c.bar-1))
  }
  for(const s of [a,b].filter(Boolean)){
   const m=s.measures[idx]
-  el(d,'h3',(s===a?book.primary:book.secondary)+' · '+s.timeSignature+' · '+(s.bpm?s.bpm+' bpm':'No tempo'))
+  el(d,'h3',(s===a?book.primary:book.secondary)+' · '+(m?.timeSignature||'')+' · '+(s.bpm?s.bpm+' bpm':'No tempo'))
   if(s===a)el(d,'button','Edit meter',meter)
   if(!m){el(d,'p','Missing bar');continue}
   for(const hand of hands){
@@ -424,7 +440,7 @@ function seek(){
  const stage=$('stage')
  Object.assign($('cursor').style,{left:where.x+'px',top:where.yTop+'px',height:where.height+'px'})
  if(focusBar!==where.measureIndex){
-  focusBar=where.measureIndex;put('bar','Bar '+(focusBar+1)+' / '+a.measures.length)
+  focusBar=where.measureIndex;put('bar','Bar '+(focusBar+1)+' / '+a.measures.length+(a.meters.length>1?' · '+a.measures[focusBar].timeSignature:''))
   const margin=Math.min(36,Math.max(0,(stage.clientHeight-where.height)/2))
   const bottom=where.yTop+where.height
   if(where.yTop<stage.scrollTop||bottom+margin>stage.scrollTop+stage.clientHeight){
@@ -502,7 +518,7 @@ function localSamples(){
 }
 async function start(looping=false){
  if(playing){stop();if(started)put('play','▶ Resume');return}
- if(chosen.some(i=>hands.some(h=>a.measures[i][h].some(n=>n.beat<-.001||n.beat+n.duration>a.size+.001)))){
+ if(chosen.some(i=>hands.some(h=>a.measures[i][h].some(n=>n.beat<-.001||n.beat+n.duration>a.measures[i].size+.001)))){
   notify('Notes exceed the meter. Review the time signature before playing.');return
  }
  if(finishAt||!take)reset()
@@ -529,7 +545,7 @@ async function start(looping=false){
  }
  last=performance.now()
  if(mode==='along'&&!started&&!looping&&$('lead').checked){
-  const [beats,unit]=a.timeSignature.split('/').map(Number)
+  const [beats,unit]=a.measures[chosen[0]].timeSignature.split('/').map(Number)
   const interval=60000/book.bpm*4/unit,origin=last
   let prior=-1
   counting=true
@@ -640,14 +656,15 @@ function tick(now){
   finish();return
  }
  seek()
- if(Math.floor(position)!==click){
-  click=Math.floor(position)
+ const pulse=passage.pulse(position)
+ if(pulse.at!==click){
+  click=pulse.at
   const samples=localSamples()
   if(samples&&position>=preloadAt){
    preloadAt=position+3
    audio.grand.warm(audio.ctx,samples.filter(n=>n.at>=position&&n.at<position+12),audio.settings.layers)
   }
-  if($('metro').checked)audio.playMetronomeClick(click%a.size===0)
+  if($('metro').checked)audio.playMetronomeClick(pulse.accent)
  }
  for(const n of take.notes){
   if(n.at>position)break

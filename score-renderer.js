@@ -1,3 +1,4 @@
+import {barAt} from './meter.js'
 import {clefs} from './clefs.js'
 import { parsePitch, parseTimeSignature, KEY_SIGNATURES } from './music-utils.js';
 
@@ -96,7 +97,8 @@ export function renderScore(svgEl, piece, options = {}) {
 
   const width = Math.max(640, Math.min(2400, Math.round(containerWidth)));
   const measuresPerSystem = width < 720 ? 2 : width < 900 ? 3 : Math.max(4, Math.floor(width / 230));
-  const { num, den, beatsPerMeasure } = parseTimeSignature(piece.timeSignature);
+  const changed=i=>i===0||piece.measures[i].timeSignature!==piece.measures[i-1].timeSignature
+  const meterWidth=i=>piece.measures[i].timeSignature?.length>3?36:28
   const totalMeasures = piece.measures.length;
   const systems = [];
   piece.measures.forEach((measure, i) => {
@@ -105,7 +107,7 @@ export function renderScore(svgEl, piece, options = {}) {
     const extra=34*new Set((measure.changes||[]).map(c=>c.beat)).size
     const budget=width-124-(KEY_SIGNATURES[key]?.accidentals.length||0)*11
     const dense=[...measure.rh,...measure.lh].some(e=>e.duration<1)
-    const needed=extra+Math.max(148,34+beatsPerMeasure*(dense?72:43))
+    const needed=extra+(i&&changed(i)?meterWidth(i):0)+Math.max(148,34+measure.size*(dense?72:43))
     if (!last || last.count === measuresPerSystem || last.key !== key || last.used+needed>budget) {
       systems.push({start: i, count: 1, key,used:needed});
     } else {last.count++;last.used+=needed}
@@ -145,14 +147,13 @@ export function renderScore(svgEl, piece, options = {}) {
   const layout = {
     width,
     height: totalHeight,
-    beatsPerMeasure,
     systems: [],
     measures: [],
     noteElements: new Map(), // noteId -> <g>
   };
 
   const clefWidth = 46;
-  const timeSigWidth = 28;
+
 
   for (let sysIdx = 0; sysIdx < numSystems; sysIdx++) {
     const trebleTopY = systems[sysIdx].top;
@@ -162,19 +163,20 @@ export function renderScore(svgEl, piece, options = {}) {
     const numAccidentals = keyInfo.accidentals.length;
     const keySigWidth = numAccidentals > 0 ? numAccidentals * 11 + 12 : 6;
 
-    const headerWidth = clefWidth + keySigWidth + (sysIdx === 0 ? timeSigWidth : 0);
+    const headerWidth = clefWidth + keySigWidth + (changed(sysStartMeasure)?meterWidth(sysStartMeasure):0);
     const usableWidth = width - LEFT_MARGIN - RIGHT_MARGIN;
     const measuresAreaX = LEFT_MARGIN + headerWidth;
     const measuresAreaWidth = usableWidth - headerWidth;
     const row=piece.measures.slice(sysStartMeasure,sysStartMeasure+sysMeasureCount)
     const slots=row.map((m,i)=>{
-      const changes=(m.changes||[]).filter(c=>c.beat<beatsPerMeasure&&(i>0||c.beat>0))
+      const changes=(m.changes||[]).filter(c=>c.beat<m.size&&(i>0||c.beat>0))
       const beats=[...new Set(changes.map(c=>c.beat))]
       const onsets=[...m.rh,...m.lh].map(e=>e.beat)
       return beats.map(at=>({at,prev:Math.max(0,...onsets.filter(b=>b<at),...beats.filter(b=>b<at)),
         changes:changes.filter(c=>c.beat===at)}))
     })
-    const baseWidth=(measuresAreaWidth-34*slots.flat().length)/sysMeasureCount
+    const insets=row.map((m,i)=>i&&changed(sysStartMeasure+i)?meterWidth(sysStartMeasure+i):0)
+    const baseWidth=(measuresAreaWidth-34*slots.flat().length-insets.reduce((a,b)=>a+b,0))/sysMeasureCount
     let nextX=measuresAreaX
 
     layout.systems.push({
@@ -232,30 +234,31 @@ export function renderScore(svgEl, piece, options = {}) {
       }
     }
 
-    // 5. Time Signature (on first system)
-    if (sysIdx === 0) {
-      const tsX = LEFT_MARGIN + clefWidth + keySigWidth + 6;
-      [trebleTopY, bassTopY].forEach((sy) => {
-        sysGroup.appendChild(el('text', {
-          x: tsX, y: sy + 19, 'font-size': 21, 'font-weight': 800,
-          'font-family': 'Newsreader, Georgia, serif', fill: '#1d242b',
-        }, String(num)));
-        sysGroup.appendChild(el('text', {
-          x: tsX, y: sy + 41, 'font-size': 21, 'font-weight': 800,
-          'font-family': 'Newsreader, Georgia, serif', fill: '#1d242b',
-        }, String(den)));
-      });
+    function drawMeter(index,x){
+      const sig=piece.measures[index].timeSignature
+      const {num,den}=parseTimeSignature(sig)
+      const group=el('g',{class:'time-signature','data-measure':index,'aria-label':sig,'pointer-events':'none'})
+      for(const y of [trebleTopY,bassTopY]){
+        for(const [value,offset] of [[num,19],[den,41]]){
+          group.appendChild(el('text',{x,y:y+offset,'font-size':21,'font-weight':800,
+            'text-anchor':'middle','font-family':'Georgia, serif',fill:'#1d242b'},String(value)))
+        }
+      }
+      sysGroup.appendChild(group)
     }
+    if(changed(sysStartMeasure))drawMeter(sysStartMeasure,measuresAreaX-meterWidth(sysStartMeasure)/2)
 
     // 6. Measures in this system
     for (let mOffset = 0; mOffset < sysMeasureCount; mOffset++) {
       const mIdx = sysStartMeasure + mOffset;
       const measure = piece.measures[mIdx];
-      const measureWidth=baseWidth+34*slots[mOffset].length
+      const beatsPerMeasure=measure.size
+      const measureWidth=baseWidth+34*slots[mOffset].length+insets[mOffset]
       const xStart=nextX
       nextX+=measureWidth
       const xEnd = xStart + measureWidth;
-      const noteStartX = xStart + 23;
+      if(insets[mOffset])drawMeter(mIdx,xStart+insets[mOffset]/2+2)
+      const noteStartX = xStart + insets[mOffset] + 23;
       const noteEndX = xEnd - 14;
 
       const isInLoop = selectedBars?.has(mIdx);
@@ -303,7 +306,7 @@ export function renderScore(svgEl, piece, options = {}) {
       }
 
       layout.measures.push({
-        index: mIdx,
+        index: mIdx,at:measure.at,
         systemIndex: sysIdx,
         xStart,
         xEnd,
@@ -363,7 +366,7 @@ export function renderScore(svgEl, piece, options = {}) {
             pitches.sort((a, b) => a.diatonicIndex - b.diatonicIndex);
             const ys = pitches.map((p) => diatonicToY(p.diatonicIndex+(ev.displaySteps||0), staffTopY, clef));
             if(ev.octaveSpan){
-              const beat=mIdx*beatsPerMeasure+ev.beat
+              const beat=measure.at+ev.beat
               const part=segments.get(ev.octaveSpan)||{below:ev.displaySteps>0,fill,
                 start:measuresAreaX+16,left:nx,right:nx,first:beat,last:beat}
               part.left=Math.min(part.left,nx)
@@ -528,12 +531,9 @@ function drawRest(group,x,top,duration,fill,wholeBar){
  */
 export function getPlayheadCoords(layout, globalBeat, svgEl) {
   if (!layout || !layout.measures.length) return null;
-  const bpm = layout.beatsPerMeasure;
-  const maxMeasureIdx = layout.measures.length - 1;
-  const rawMeasureIdx = Math.floor(globalBeat / bpm);
-  const measureIdx = Math.max(0, Math.min(maxMeasureIdx, rawMeasureIdx));
-  const localBeat = Math.max(0, Math.min(bpm, globalBeat - measureIdx * bpm));
-  const m = layout.measures[measureIdx];
+  const measureIdx=barAt(layout.measures,globalBeat)
+  const m=layout.measures[measureIdx]
+  const localBeat=Math.max(0,Math.min(m.beatsPerMeasure,globalBeat-m.at))
 
   const svgX = xAt(m,localBeat);
   const scale = svgEl.clientWidth / layout.width;
