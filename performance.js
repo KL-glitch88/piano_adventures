@@ -7,7 +7,7 @@ export function performancePlan(score,notes,settings,end){
  const indexAt=x=>timed?barAt(score.measures,x):Math.floor(x/size)
  const sizeAt=x=>score.measures[indexAt(x)]?.size??size
  let similarFrom=Infinity
- const marks=[],pedals=[],holds=[],events=new Map(),slurs=new Set()
+ const marks=[],pedals=[],holds=[],events=new Map()
  let divisions=1
  for(const [i,m] of score.measures.entries()){
   const start=boundary(score,i)
@@ -31,12 +31,7 @@ export function performancePlan(score,notes,settings,end){
     cursor+=(node.localName==='backup'?-1:1)*(+get('duration')||0)/divisions
   }
   for(const hand of ['lh','rh'])for(const e of m[hand]){
-   let legato=slurs.size>0&&[...slurs].some(k=>k.startsWith(hand))
-   for(const s of e.node.querySelectorAll('slur')){
-    const key=hand+(s.getAttribute('number')||'1')
-    if(s.getAttribute('type')==='stop'){slurs.delete(key);legato=false}
-    if(s.getAttribute('type')==='start'){slurs.add(key);legato=true}
-   }
+   const legato=e.legato
    events.set(e.id,{legato,short:!!e.node.querySelector('staccato,staccatissimo'),accent:!!e.node.querySelector('accent,strong-accent')})
    if(e.node.querySelector('fermata'))holds.push([start+e.beat,start+e.beat+e.duration])
   }
@@ -80,8 +75,9 @@ export function performancePlan(score,notes,settings,end){
   const d=levels[j],e=events.get(n.ids[0])||{}
   const v=d.until>n.at&&d.from<n.at?d.value+(d.target-d.value)*(n.at-d.from)/(d.until-d.from):d.value
   n.velocity=expressive?Math.min(1,v+(e.accent ? .12 : 0)):.61
-  const gate=n.ids.length>1?1:expressive?(e.short ? .42 : e.legato ? 1.025 : .95):1
-  let off=n.at+n.len*gate
+  const gate=n.ids.length>1?1:expressive?(e.short ? .42 : .95):1
+  const join=expressive&&!e.short&&events.get(n.ids.at(-1))?.legato
+  let off=n.at+(join?n.len+Math.min(.04,n.len*.025):n.len*gate)
   if(settings.pedal==='bar'||(settings.pedal==='score'&&n.at>=similarFrom&&n.at>=pedals.at(-1)?.at))off=Math.max(off,boundary(score,indexAt(n.at+n.len-.0001)+1))
   if(settings.pedal==='score'){
    const idx=pedals.findIndex(p=>p.at>=Math.min(off,n.at+n.len)-.0001)

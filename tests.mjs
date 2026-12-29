@@ -326,3 +326,28 @@ test('Shared staff splits a chord by playing hand for practice and automatic gui
  assert.deepEqual(bar.notes(guideHand('auto','lh')).map(n=>n.midi),[64])
  assert.equal(bar.notes('both').length,2)
 })
+
+import {readCurves,tieTarget} from './curves.js'
+function written(at,voice='1',mark=null,staff='rh'){
+ const tags=mark?[{getAttribute:key=>key==='type'?mark:null}]:[]
+ return {at,voice,staff,i:0,pitches:['C4'],duration:1,node:{querySelectorAll:()=>tags,querySelector:()=>null}}
+}
+test('Slur joins only the matching voice and releases the last note',()=>{
+ const notes=[written(0,'1','start'),written(1,'2'),written(1),written(2,'1','stop')]
+ const curves=readCurves(notes,[])
+ assert.equal(curves.length,1)
+ assert.deepEqual(notes.map(n=>!!n.legato),[true,false,true,false])
+})
+test('An incomplete slur warns without applying legato to the rest of the score',()=>{
+ const issues=[],notes=[written(0,'1','start'),written(1)]
+ assert.equal(readCurves(notes,issues).length,0)
+ assert.equal(issues.length,1)
+ assert.ok(!notes.some(n=>n.legato))
+})
+test('Tie target requires matching voice, pitch and time even when staff changes',()=>{
+ const a=written(0),b=written(1,'1',null,'lh'),other=written(1,'2'),later=written(2)
+ const score={notes:[a,other,b,later]}
+ assert.equal(tieTarget(score,a),b)
+ b.pitches=['D4']
+ assert.ok(!tieTarget(score,a))
+})

@@ -1,3 +1,4 @@
+import {tieTarget,addTie,addSlur,removeCurve} from './curves.js'
 import {clefSummary} from './clefs.js'
 import {selection,barLabel,parseBars} from './bar-selection.js'
 import {setupSound} from './sound.js'
@@ -14,6 +15,7 @@ function el(parent,tag,t,fn){
  if(fn)n.onclick=fn
  parent.append(n);return n
 }
+let phraseStart=null
 let toastTimer
 function notify(t){put('toast',t);$('toast').hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').hidden=true,4500)}
 let db,books=[],book,a,b,flags=[],url,layout,view,idx=0,undo=[],redo=[]
@@ -26,6 +28,7 @@ function persist(val,remove=false){
  tx.onabort=()=>notify('Storage full or blocked. Export your score to keep changes.')
 }
 function refresh(){
+ phraseStart=null
  a=readScore(book.xml);b=book.alt?readScore(book.alt):null;flags=compare(a,b)
  for(const issue of book.report?.unresolved||[])flags.push({i:issue.bar-1,msg:issue.message})
  put('status',label(book))
@@ -182,6 +185,31 @@ $('approve').onclick=()=>{
  else{book.seen.push(idx);idx=flags.find(f=>!book.seen.includes(f.i))?.i??idx}
  persist(book);refresh();setBars(chosen);review(idx)
 }
+function changeCurve(edit){
+ try{
+  edit()
+  undo.push(book.xml);redo=[]
+  updateXml(new XMLSerializer().serializeToString(a.doc))
+ }catch(err){notify(err.message)}
+}
+function curveControls(cell,ev,primary){
+ const location=n=>n.pitches[0]+' · bar '+(n.i+1)+' beat '+Number((n.beat+1).toFixed(3))
+ for(const link of ev.links){
+  const start=ev===link.from
+  const label=(link.kind==='tie'?'Tie':'Slur')+(start?' → ':' ← ')+location(start?link.to:link.from)
+  el(cell,'small',label)
+  if(primary)el(cell,'button','Remove '+link.kind,()=>changeCurve(()=>removeCurve(link))).title=label
+ }
+ if(!primary)return
+ if(phraseStart){
+  const end=el(cell,'button','End slur',()=>changeCurve(()=>addSlur(a,phraseStart,ev)))
+  end.disabled=ev.at<=phraseStart.at||ev.voice!==phraseStart.voice
+ }else{
+  const target=tieTarget(a,ev)
+  if(target)el(cell,'button','Tie to '+target.pitches[0],()=>changeCurve(()=>addTie(a,ev))).title=location(target)
+  el(cell,'button','Start slur',()=>{phraseStart=ev;review(idx)})
+ }
+}
 function review(i){
  idx=Math.min(a.measures.length-1,Math.max(0,Math.round(i)||0))
  $('inspect').value=idx+1;$('prev').disabled=!idx;$('next').disabled=idx===a.measures.length-1
@@ -191,7 +219,7 @@ function review(i){
  const grouped=[...new Set(flags.map(f=>f.i))].sort((x,y)=>x-y)
  el(q,'small','REVIEW QUEUE')
  el(q,'p',grouped.length?grouped.length+' flagged bars · '+grouped.filter(n=>book.seen.includes(n)).length+' reviewed':'No automatic flags. Check against the original.')
- if(b)el(q,'p',new Set(flags.filter(f=>f.kind==='pitch').map(f=>f.i)).size+' bars with pitch differences. '+new Set(b.issues.map(f=>f.i)).size+' bars with timing or tie warnings in the second scan.')
+ if(b)el(q,'p',new Set(flags.filter(f=>f.kind==='pitch').map(f=>f.i)).size+' bars with pitch differences. '+new Set(b.issues.map(f=>f.i)).size+' bars with notation warnings in the second scan.')
  for(const n of grouped){
   const btn=el(q,'button',(book.seen.includes(n)?'✓ ':'')+'Bar '+(n+1)+' · '+flags.filter(f=>f.i===n).map(f=>f.msg).join(' / '),()=>review(n))
   btn.classList.toggle('on',n===idx)
@@ -212,6 +240,10 @@ function review(i){
   el(d,'h3',(s===a?book.primary:book.secondary)+' · '+(m?.timeSignature||'')+' · '+(s.bpm?s.bpm+' bpm':'No tempo'))
   if(s===a)el(d,'button','Edit meter',meter)
   if(!m){el(d,'p','Missing bar');continue}
+  if(s===a&&phraseStart){
+   el(d,'p','Slur from '+phraseStart.pitches[0]+' in bar '+(phraseStart.i+1)+'. Select a later note in this voice. You can move to another bar.')
+   el(d,'button','Cancel slur',()=>{phraseStart=null;review(idx)})
+  }
   for(const hand of hands){
    const row=el(d,'div','');row.className='row'
    el(row,'b',hand==='rh'?'Upper staff':'Lower staff')
@@ -227,6 +259,7 @@ function review(i){
      for(const h of hands)el(pick,'option',h==='rh'?'Right':'Left').value=h
      pick.value=ev.hand
      pick.className=ev.hand[0]
+     curveControls(cell,ev,s===a)
      pick.disabled=s!==a||ev.stop
      pick.onchange=()=>{
       setHand(ev,pick.value)
@@ -240,7 +273,7 @@ function review(i){
   }
   for(const f of s.issues.filter(f=>f.i===idx))el(d,'p',f.msg)
  }
- el(d,'p','Select a pitch to edit it. Choose the playing hand below each note. This keeps the printed staff and pitch unchanged. For ties, change the first note. Durations are in quarter beats.')
+ el(d,'p','Select a pitch to edit it. Choose the playing hand below each note. This keeps the printed staff and pitch unchanged. A tie holds one key across adjacent notes of the same pitch. Set the hand on the first note. A slur connects a phrase. Play every note smoothly. Durations are in quarter beats.')
  const src=$('source')
  const href=url+'#page='+pageOf(idx)+'&view=FitH'
  if(!url)src.replaceChildren()

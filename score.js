@@ -1,3 +1,4 @@
+import {readCurves} from './curves.js'
 import {boundary,barAt} from './meter.js'
 import {parsePitch,parseTimeSignature,midiToPitch,keyFromFifths} from './music-utils.js'
 import {readClef,finishClefs,clefSummary} from './clefs.js'
@@ -28,7 +29,7 @@ export function readScore(xml){
  if(parts.length!==1)throw Error('This edition needs one piano part with one or two staves.')
  const title=text(doc,'work-title')||text(doc,'movement-title')||'Untitled score'
  const bpm=Number(doc.querySelector('sound[tempo]')?.getAttribute('tempo')||text(doc,'per-minute'))||null
- const measures=[],issues=[],ties=new Map(),attacks=[]
+ const measures=[],issues=[],ties=new Map(),attacks=[],notes=[]
  let current='4/4',elapsed=0
  let div=1,page=1,keySignature='C'
  const bass=!Array.from(doc.querySelectorAll('staff')).some(n=>n.textContent.trim()==='2') && text(doc,'clef > sign')==='F'
@@ -102,7 +103,15 @@ export function readScore(xml){
    if(rest)continue
    const suffix='-'+(text(n,'voice')||1)+'-'+pitch.midi
    const key=staff+suffix,start=m.at+beat
+   ev.at=start
+   ev.voice=text(n,'voice')||'1'
+   notes.push(ev)
    let prev=ties.get(key)
+   if(prev&&(!close(prev.at+prev.len,start)||!n.querySelector('tie[type="stop"],tied[type="stop"]'))){
+    issues.push({i:prev.last.i,msg:'Missing tie end on '+pitch.name})
+    ties.delete(key)
+    prev=null
+   }
    ev.stop=!!n.querySelector('tie[type="stop"],tied[type="stop"]')
    ev.start=!!n.querySelector('tie[type="start"],tied[type="start"]')
    // A voice can move between staves while holding the same key.
@@ -117,13 +126,14 @@ export function readScore(xml){
    let a
    if(ev.stop&&prev&&close(prev.at+prev.len,start)){
     if(valid&&hand!==prev.hand)issues.push({i,msg:'Hand differs across tie on '+pitch.name})
+    ev.tieFrom=prev.last
     ev.hand=prev.hand
-    a=prev;a.len+=duration;a.ids.push(ev.id)
+    a=prev.attack;a.len+=duration;a.ids.push(ev.id)
    }else{
     if(ev.stop)issues.push({i,msg:'Unmatched tie on '+pitch.name})
     a={at:start,len:duration,midi:pitch.midi,hand,staff,ids:[ev.id]};attacks.push(a)
    }
-   if(ev.start)ties.set(key,a);else ties.delete(key)
+   if(ev.start)ties.set(key,{attack:a,last:ev,at:a.at,len:a.len,hand:a.hand});else ties.delete(key)
   }
   // A courtesy change at the final barline takes effect at the next downbeat.
   carry=m.changes.filter(c=>c.beat>=size).map(c=>({...c,beat:0}))
@@ -140,7 +150,8 @@ export function readScore(xml){
  applyOctaves(measures,size,octaveMarks)
  if(!attacks.length)throw Error('This score has no playable notes.')
  for(const tie of ties.values())issues.push({i:barAt(measures,tie.at),msg:'Tie continues beyond available music'})
- return {title,composer:text(doc,'creator[type="composer"]')||'',keySignature:measures[0].keySignature,timeSignature,size,meters,end:elapsed,bpm,measures,attacks,issues,doc}
+ const curves=readCurves(notes,issues)
+ return {curves,notes,title,composer:text(doc,'creator[type="composer"]')||'',keySignature:measures[0].keySignature,timeSignature,size,meters,end:elapsed,bpm,measures,attacks,issues,doc}
 }
 
 const sig=(m,h)=>m[h].map(e=>[e.beat.toFixed(4),e.duration.toFixed(4),...e.pitches,!!e.start,!!e.stop].join('/')).sort().join(',')
@@ -163,6 +174,8 @@ export function compare(a,b){
     const kind=pitches(m)===pitches(other)?'rhythm or tie':'pitch'
     list.push({i,msg:(h==='rh'?'Upper':'Lower')+' staff · '+kind,hand:h,kind})
    }else{
+    const phrasing=bar=>bar[h].flatMap(n=>(n.links||[]).filter(c=>c.kind==='slur').map(c=>c.from.id+'>'+c.to.id)).sort().join(',')
+    if(phrasing(m)!==phrasing(other))list.push({i,msg:'Slur differs on '+(h==='rh'?'upper':'lower')+' staff',kind:'slur',hand:h})
     const assignments=bar=>bar[h].filter(e=>!e.rest).map(e=>[e.beat,e.pitches,e.hand].join('/')).sort().join(',')
     if(assignments(m)!==assignments(other))list.push({i,msg:'Practice hand differs',kind:'hand'})
    }

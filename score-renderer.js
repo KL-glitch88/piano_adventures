@@ -121,6 +121,13 @@ export function renderScore(svgEl, piece, options = {}) {
       if(ev.displaySteps>0)bounds[i].bottom=Math.max(SYSTEM_HEIGHT+42,bounds[i].bottom)
     }
   }
+  for(const c of piece.curves||[]){
+    for(let i=c.from.i;i<=c.to.i;i++){
+      const b=bounds[i],pad=c.kind==='tie'?10:38
+      b.top=Math.min(b.top,-18-pad)
+      b.bottom=Math.max(b.bottom,SYSTEM_HEIGHT+18+pad)
+    }
+  }
   let totalHeight=TOP_PADDING
   for(const row of systems){
     const span=bounds.slice(row.start,row.start+row.count)
@@ -152,6 +159,7 @@ export function renderScore(svgEl, piece, options = {}) {
     noteElements: new Map(), // noteId -> <g>
   };
 
+  const anchors=new Map()
   const clefWidth = 46;
 
 
@@ -389,6 +397,7 @@ export function renderScore(svgEl, piece, options = {}) {
             const isDotted = Math.abs(dur - 3) < 0.05 || Math.abs(dur - 1.5) < 0.05;
             const isEighth = dur <= 0.6;
 
+            anchors.set(ev,{x:nx,y:avgY,stemUp,fill,sys:sysIdx,whole:isWhole})
             // Ledger lines
             pitches.forEach((p, i) => {
               const ny = ys[i];
@@ -478,6 +487,7 @@ export function renderScore(svgEl, piece, options = {}) {
     svgEl.appendChild(sysGroup);
   }
 
+  drawCurves(svgEl,piece.curves||[],anchors,layout)
   return layout;
 }
 
@@ -552,4 +562,46 @@ export function getPlayheadCoords(layout, globalBeat, svgEl) {
     systemIndex: m.systemIndex,
     favorBass: m.yBottom-layout.systems[m.systemIndex].bassTopY > STAFF_HEIGHT+18,
   };
+}
+
+// Split at rendered systems, which change with zoom and screen width.
+function drawCurves(svg,curves,anchors,layout){
+ const rows=layout.systems.map(()=>[])
+ for(const [e,p] of anchors)rows[p.sys].push({...p,staff:e.staff})
+ const group=el('g',{'pointer-events':'none','aria-hidden':'true'})
+ for(const c of curves){
+  const a=anchors.get(c.from),b=anchors.get(c.to)
+  if(!a||!b)continue
+  const tie=c.kind==='tie'
+  const sign=c.side?(c.side==='above'?-1:1):tie?(a.stemUp?1:-1):(c.from.staff==='rh'?-1:1)
+  const edge=p=>p.y+sign*(tie?6:!p.whole&&p.stemUp===(sign<0)?34:10)
+  for(let i=a.sys;i<=b.sys;i++){
+   const row=layout.systems[i]
+   const first=i===a.sys,last=i===b.sys
+   const x=first?a.x+(tie?5:0):layout.measures.find(m=>m.systemIndex===i).noteStartX-16
+   const end=last?b.x-(tie?5:0):layout.width-RIGHT_MARGIN-2
+   const w=end-x
+   if(w<=0)continue
+   const local=p=>edge(p)-layout.systems[p.sys].trebleTopY+row.trebleTopY
+   let y=local(first?a:b),z=local(last?b:a)
+   let lift=tie?Math.min(13,w*.25):Math.min(28,9+w*.055)
+   if(!tie){
+    const span=rows[i].filter(p=>p.staff===c.from.staff&&p.x>=x&&p.x<=end)
+    const outside=Math.max(sign*y,sign*z,...span.map(p=>sign*edge(p)))
+    if(!first)y=sign*outside
+    if(!last)z=sign*outside
+    for(const p of span){
+     const t=(p.x-x)/w
+     if(t>0&&t<1)lift=Math.max(lift,Math.min(60,sign*(edge(p)-y-(z-y)*t)/(3*t*(1-t))))
+    }
+   }
+   const arc=(h,reverse)=> {
+    const l=(2*y+z)/3+sign*h,r=(y+2*z)/3+sign*h
+    return reverse?`C${end-w/3} ${r} ${x+w/3} ${l} ${x} ${y}`:`C${x+w/3} ${l} ${end-w/3} ${r} ${end} ${z}`
+   }
+   group.append(el('path',{class:'score-'+c.kind,fill:a.fill,
+    d:`M${x} ${y} ${arc(lift,false)} ${arc(lift-(tie?2.4:3),true)} Z`}))
+  }
+ }
+ svg.append(group)
 }

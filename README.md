@@ -43,3 +43,11 @@ The audio, MIDI, MXL, pitch utilities and simplified score renderer adapt compon
 The piano-adventures/1 JSON record contains format, title, status (verified or partial), sha256 (lowercase SHA-256 of exact MusicXML bytes), meters, measures_by_part, pitched_notes, pages (pdf_page, first_measure, last_measure, pitched_notes), changes (text array) and unresolved (array of bar and message objects). Only one part and one regular meter are supported. Bars and PDF pages start at 1. Include tied continuations in pitched_notes. When using a subset PDF, renumber the PDF pages to match the supplied document.
 
 The digest checks file pairing, not reviewer identity or musical accuracy. A mismatch rejects the import. Score warnings or unresolved items prevent a fully verified label. Import a score alone if no matching record is available. ZIP imports accept stored or deflated files up to 128 MB compressed, with a 128 MB PDF and 16 MB per recognised score or summary. Keep personal scans out of Git.
+
+### Ties and slurs
+
+In Review, **Tie to** appears for a matching pitch in the same voice immediately after the note. Build a longer chain one link at a time. Set its playing hand on the first note. Studio counts one attack for the chain, including when practice begins partway through it.
+
+Choose **Start slur**, move to the last note (using the bar controls if necessary), then choose **End slur**. Play each note under the curve. Listen with expression enabled to hear connected articulation. Practice scores attacks and does not grade key release or legato technique.
+
+Remove a link from either endpoint. Undo and redo work for both markings. Export MusicXML to retain edits outside the browser. The app draws curves from MusicXML endpoints and adapts them to the screen. It does not infer missing marks from PDF images.
