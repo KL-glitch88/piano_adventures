@@ -228,3 +228,37 @@ body.reading :is(header,#work>.heading,#notice,.keys){display:none}
 #technique p{font-size:14px;margin:6px 0 0}
 
 #scoreTools #reset{min-width:42px;min-height:36px;font-size:22px;line-height:1}
+
+/* Smart Practice and the take comparison */
+#coach,#planStatus{background:#e5f5ef;color:#134e46;font-size:13px;line-height:1.5;padding:9px 12px}
+#coach{display:flex;align-items:center;justify-content:space-between;gap:6px;flex:none}
+#coach button{padding:6px 10px;font-size:13px;white-space:nowrap}
+#planStatus{border-radius:10px;text-align:left}
+#practise{width:100%;margin-top:8px}
+#analysis{margin:12px 0;text-align:left;border:1px solid #c8ddd7;border-radius:12px;padding:10px;min-width:0}
+#analysis summary{padding:5px}
+#analysis small{display:block;line-height:1.4;color:#445869}
+#handReport{font-size:14px}
+#handReport b{display:block;margin:6px 0}
+#handReport p{text-align:center;margin:10px 0;font-weight:600}
+.compare,#barReport,#legend{display:flex;gap:6px;margin:8px 0}
+#analysis button{text-align:center;padding:8px;font-size:14px}
+#analysis button[aria-pressed=true]{color:white;background:#11574d}
+#barReport{position:relative;overflow:auto;padding:4px 0 8px}
+#barReport button{flex:0 0 auto;min-width:100px;border-top:4px solid #10826b}
+#barReport .needsWork{border-top-color:#e19345}
+#barReport span{display:block;font-size:12px;margin-top:4px}
+#legend{font-size:12px;justify-content:center;flex-wrap:wrap;color:#2857ba}
+#legend b:nth-child(2){color:#04745e}
+#legend b:nth-child(3){color:#b45309}
+#legend b:nth-child(4){color:#bf2341}
+#legend b:nth-child(5){color:#892aa4}
+#heatWindow{overflow-x:auto}
+#heatScore{display:block;min-width:530px;width:100%;height:auto;background:#fffdf7}
+#heatScore .selectedMeasure{fill:#f1b03720}
+#noteLog{max-height:180px;overflow:auto;font-size:13px;line-height:1.65;padding:6px}
+#result:has(#analysis[open]){width:min(660px,96%)}
+@media(orientation:landscape) and (max-height:540px){
+ #coach{padding:2px 10px}
+ #coach button{padding:4px 8px;min-height:30px}
+}

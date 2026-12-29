@@ -49,6 +49,7 @@
 <button id="expandScore" aria-pressed="false">Expand</button>
 </div>
 </div>
+<div id="coach" hidden><strong id="coachStatus"></strong><button id="endCoach">End practice</button></div>
 <div id="stage"><div id="paper"><svg id="score"></svg><div id="cursor"></div></div></div>
 <div class="row strip"><span id="prompt"></span><span id="lastGem" hidden></span><b id="stats"></b></div>
 </div>
@@ -93,6 +94,20 @@
   <div class="breakdown alongOnly"><div><b id="correct"></b>Correct</div><div><b id="missed"></b>Missed</div><div><b id="wrong"></b>Wrong</div><div><b id="extra"></b>Extra</div></div>
   <section id="technique" hidden></section>
   <p id="goal"></p>
+  <section class="alongOnly" id="insights">
+   <div id="planStatus"></div>
+   <button id="practise" class="primary">Practise my mistakes</button>
+   <details id="analysis">
+    <summary>Performance report</summary>
+    <div id="handReport"></div>
+    <div class="compare"><button id="mine">▶ My take</button><button id="reference">▶ Reference</button></div>
+    <small id="listenStatus" aria-live="polite"></small>
+    <div id="barReport" aria-label="Select a bar"></div>
+    <div id="legend"><b>Early</b><b>Within 75 ms</b><b>Late</b><b>Missed</b><b>Wrong</b></div>
+    <div id="heatWindow"><svg id="heatScore" aria-label="Timing by note"></svg></div>
+    <div id="noteLog"></div>
+   </details>
+  </section>
   <details id="rubric"><summary>How to earn stars</summary>
    <p id="performanceRule" hidden>Performance stars also require expression scores of 90% for five, 75% for four, 60% for three or 40% for two. Only measurable checks count.</p>
    <div id="levels"></div>

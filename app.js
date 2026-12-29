@@ -17,6 +17,9 @@ function el(parent,tag,t,fn){
  if(fn)n.onclick=fn
  parent.append(n);return n
 }
+import {analyse,display,drills,advance} from './practice-report.js'
+let session=null,recording=[],held=new Map(),replayFrame
+const tempoBpm=()=>session?session.tempos[session.step]:book.bpm
 let phraseStart=null
 let toastTimer
 function notify(t){put('toast',t);$('toast').hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').hidden=true,4500)}
@@ -44,7 +47,7 @@ function refresh(){
  $('download').title='Export the current primary MusicXML'
 }
 function openBook(item,tab='studio'){
- stop();book=item;idx=0;undo=[];redo=[]
+ exitCoach();stop();book=item;idx=0;undo=[];redo=[]
  if(url)URL.revokeObjectURL(url)
  url=item.pdf?URL.createObjectURL(item.pdf):null;$('pdf').hidden=!url
  refresh()
@@ -57,7 +60,7 @@ function openBook(item,tab='studio'){
  switchTo(tab)
 }
 function switchTo(tab){
- stop();view=tab
+ exitCoach();stop();view=tab
  for(const t of ['studio','review','library'])$(t).classList.toggle('on',tab===t)
  $('work').hidden=tab==='library';$('shelf').hidden=tab!=='library'
  $('practice').hidden=tab!=='studio';$('verify').hidden=tab!=='review'
@@ -378,7 +381,7 @@ function readRange(){
  setBars(allBars().slice(first-1,last))
 }
 function jump(i){
- if(playing)return
+ if(playing||session)return
  if(passage.multiple){
   $('pickBars').click()
   $('barGrid').children[i]?.focus()
@@ -524,6 +527,8 @@ function seek(){
  if(where.x<stage.scrollLeft||where.x>stage.scrollLeft+stage.clientWidth-40)stage.scrollLeft=Math.max(0,where.x-110)
 }
 function stop(){
+ if(playing)for(const event of held.values())event.end=Math.min(position,passage.length)
+ held.clear()
  if(assessing&&playing&&position<passage.length){
   for(const n of capture.down.values())n.interrupted=true
   capture.down.clear()
@@ -532,6 +537,7 @@ function stop(){
  if(counting){counting=false;put('prompt','Count-in cancelled')}
  cancelAnimationFrame(raf);playing=false;put('play','▶ Start')
  for(const id of ['midiInput','notation','hand','mode','lo','hi','bpm','loop','labels','lead','guide'])$(id).disabled=false
+ lockCoach()
 }
 function highlight(next){
  for(const k of keys.values())k.classList.remove('lh','rh')
@@ -574,7 +580,7 @@ $('guideVolume').oninput=()=>guideSettings(true)
 $('guide').onchange=()=>{reset();guideSettings(true)}
 function reset(){
  $('lastGem').hidden=true
- stop();started=false;assessing=$('mode').value==='performance'
+ stop();recording=[];started=false;assessing=$('mode').value==='performance'
  mode=assessing?'along':$('mode').value
  $('performanceHint').hidden=!assessing
  capture=new KeyCapture()
@@ -636,7 +642,7 @@ async function start(looping=false){
  last=performance.now()
  if(mode==='along'&&!started&&!looping&&$('lead').checked){
   const [beats,unit]=a.measures[chosen[0]].timeSignature.split('/').map(Number)
-  const interval=60000/book.bpm*4/unit,origin=last
+  const interval=60000/tempoBpm()*4/unit,origin=last
   let prior=-1
   counting=true
   function count(now){
@@ -686,6 +692,7 @@ function showGrade(g){
  $('stars').setAttribute('aria-label',g.stars+' out of 5 stars')
  put('rank',g.name)
  $('rubric').open=false
+ prepareReport(waiting)
  $('result').showModal()
  $('result').scrollTop=0
 }
@@ -711,7 +718,7 @@ for(const [i,r] of ranks.entries()){
  el(row,'b',(ranks.length-i)+'★ '+r.name)
  el(row,'span',(r.accuracy?r.accuracy+'%+':'1+ hit')+' · ≤ '+r.ms+' ms')
 }
- put('takeInfo',(g.expression?'PERFORMANCE':'PLAY ALONG')+'  ·  BARS '+passage.label+'  ·  '+book.bpm+' BPM')
+ put('takeInfo',(g.expression?'PERFORMANCE':'PLAY ALONG')+'  ·  BARS '+passage.label+'  ·  '+tempoBpm()+' BPM')
  put('accuracy',g.accuracy+'%')
  put('timing',g.mean===null?'—':g.mean+' ms')
  put('correct',g.hits+'/'+g.total)
@@ -724,15 +731,112 @@ for(const [i,r] of ranks.entries()){
   !next?'Five stars! Every note was right. Can you do it twice in a row?':
   'Aim for '+target.join(' and ')+' to earn '+next.name+'!')
 }
-$('resultDone').onclick=()=>$('result').close()
-$('again').onclick=()=>{$('result').close();start()}
+const locked=['mode','lo','hi','bpm','hand','loop','pickBars','expandedBars']
+function lockCoach(){
+ for(const id of locked)$(id).disabled=!!session
+}
+function loadDrill(){
+ const {queue,index,tempos,step,streak}=session
+ setBars(queue[index].bars)
+ $('bpm').value=tempos[step]
+ $('coach').hidden=false
+ put('coachStatus','Section '+(index+1)+'/'+queue.length+' · Target '+barLabel(queue[index].targets)+' · '+tempos[step]+' bpm · '+streak+'/3')
+ reset();draw();focusBar=-1;seek()
+}
+function exitCoach(){
+ if(!session)return
+ const {original}=session
+ session=null
+ $('coach').hidden=true
+ $('bpm').value=book.bpm
+ setBars(original)
+ reset();draw();focusBar=-1;seek()
+ put('again','▶ Try again');put('resultDone','Done')
+}
+$('endCoach').onclick=exitCoach
+function stopReplay(){
+ if(replayFrame!=null){cancelAnimationFrame(replayFrame);audio.silence();replayFrame=null}
+ for(const id of ['mine','reference'])$(id).setAttribute('aria-pressed','false')
+ put('listenStatus','')
+}
+function replay(id){
+ const active=$(id).getAttribute('aria-pressed')==='true'
+ stopReplay()
+ if(active)return
+ const mine=id==='mine',bpm=tempoBpm()
+ const events=mine?recording.slice().sort((a,b)=>a.at-b.at):passage.notes($('hand').value)
+ if(!events.length)return
+ if(!mine)passage.listen(events,{expression:true,pedal:'off'})
+ audio.ensureContext()
+ $(id).setAttribute('aria-pressed','true')
+ const origin=performance.now(),seconds=60/bpm
+ let index=0
+ function frame(now){
+  const beat=(now-origin)/1000/seconds
+  while(index<events.length&&events[index].at<=beat){
+   const e=events[index++]
+   audio.playNote(e.midi,Math.max(.05,((mine?(e.end??passage.length):e.off)-e.at)*seconds),e.velocity)
+  }
+  put('listenStatus',(mine?'Your take':'Reference')+' · Bar '+(passage.current(beat).index+1)+' · Tap again to stop')
+  if(beat>=passage.length+.4){stopReplay();return}
+  replayFrame=requestAnimationFrame(frame)
+ }
+ replayFrame=requestAnimationFrame(frame)
+}
+$('mine').onclick=()=>replay('mine')
+$('reference').onclick=()=>replay('reference')
+$('result').addEventListener('close',stopReplay)
+$('result').oncancel=()=>{stopReplay();exitCoach()}
+$('resultDone').onclick=()=>{stopReplay();$('result').close();exitCoach()}
+function prepareReport(waiting){
+ $('analysis').open=false
+ $('heatScore').replaceChildren()
+ $('analysis').ontoggle=()=>{if(!$('analysis').open)stopReplay()}
+ $('again').onclick=()=>{stopReplay();$('result').close();start()}
+ if(waiting)return
+ const bpm=tempoBpm(),report=analyse(take,bpm,passage,chosen)
+ $('mine').disabled=!recording.length
+ $('analysis').ontoggle=()=>{
+  if(!$('analysis').open){stopReplay();return}
+  if(!$('heatScore').childElementCount)display(report,a,passage,bpm,$('hand').value,$('notation').value==='sheet')
+ }
+ const queue=session?.queue||drills(report.rows)
+ $('practise').hidden=!!session||!queue.length
+ const rules='Pass three times in a row at each speed. Aim for at least 90% accuracy and no more than 150 ms average error across the section and in each target bar.'
+ if(session){
+  // Advance only on Continue. The completed take keeps its original replay clock.
+  const next={...session}
+  const result=advance(next,report)
+  const done=next.index===queue.length
+  put('planStatus',done?'All sections complete! Return to your original selection.':
+   result+' · Next up: bars '+barLabel(queue[next.index].bars)+' at '+next.tempos[next.step]+' bpm. '+rules)
+  put('again',done?'Play original':'Continue')
+  put('resultDone','End practice')
+  $('again').onclick=()=>{
+   stopReplay();$('result').close()
+   if(done)exitCoach()
+   else{session=next;loadDrill()}
+   start()
+  }
+  return
+ }
+ const tempos=[...new Set([.6,.75,.9,1].map(x=>Math.max(30,Math.round(bpm*x))))]
+ put('planStatus',queue.length?'Start with bars '+barLabel(queue[0].bars)+' (focus on '+barLabel(queue[0].targets)+') · '+tempos.join(' → ')+' bpm. '+rules:
+  report.rows.some(r=>r.focus)?'Check extra presses in silent bars.':'Every played bar met the accuracy and timing targets.')
+ $('practise').onclick=()=>{
+  stopReplay();$('result').close()
+  session={original:chosen,queue,index:0,step:0,streak:0,tempos}
+  loadDrill();start()
+ }
+}
+
 function finish(){
  stop();finishAt=1
  let loopGrade
  if(mode!=='listen'){
   const waiting=mode==='wait'
-  const base=waiting?gradeWait(take):gradeTake(take,book.bpm)
-  const g=assessing?performanceGrade(base,assess(take.notes,eventMap,book.bpm,passage.length)):base
+  const base=waiting?gradeWait(take):gradeTake(take,tempoBpm())
+  const g=assessing?performanceGrade(base,assess(take.notes,eventMap,tempoBpm(),passage.length)):base
   const msg=waiting?g.name+' · '+g.total+' notes · '+g.wrong+' wrong':
    g.name+' · '+g.accuracy+'% · '+g.hits+'/'+g.total+' notes · '+g.missed+' missed · '+g.wrong+' wrong · '+g.extra+' extra'+(g.mean===null?'':' · '+g.mean+' ms avg')+(g.expression?.percent!=null?' · Expression '+g.expression.percent+'%':'')
   if($('loop').checked){
@@ -740,7 +844,7 @@ function finish(){
    loopGrade=waiting?badge+' · '+g.wrong+' wrong':badge+' · '+g.accuracy+'%'+(g.mean===null?'':' · '+g.mean+' ms')+(g.expression?.percent!=null?' · Expression '+g.expression.percent+'%':'')
   }else showGrade(g)
   put('stats',msg);put('prompt','Take complete')
-  const tempo=waiting?'':' · '+book.bpm+' bpm'
+  const tempo=waiting?'':' · '+tempoBpm()+' bpm'
   book.history.unshift($('mode').selectedOptions[0].text+' · bars '+passage.label+tempo+' · '+msg)
   book.history.length=Math.min(book.history.length,20);persist(book)
  }else put('prompt','Playback complete')
@@ -754,13 +858,13 @@ function finish(){
 }
 function tick(now){
  if(!playing)return
- const delta=Math.max(0,now-last)*book.bpm/60000;last=now
+ const delta=Math.max(0,now-last)*tempoBpm()/60000;last=now
  position=mode==='listen'?plan.beat(plan.time(position)+delta):position+delta
  const end=passage.length
  if(position>=end){
   // Allow the final attack its full window without stretching loop tempo.
   const finalBeat=take.notes.at(-1).at
-  if(mode==='along'&&!$('loop').checked&&position<finalBeat+playWindowMs*book.bpm/60000){
+  if(mode==='along'&&!$('loop').checked&&position<finalBeat+playWindowMs*tempoBpm()/60000){
    raf=requestAnimationFrame(tick);return
   }
   finish();return
@@ -781,7 +885,7 @@ function tick(now){
   if(!n.sounded){
    n.sounded=true
    if(mode==='listen'&&n.off>position){
-    const duration=(plan.time(n.off)-plan.time(position))*60/book.bpm
+    const duration=(plan.time(n.off)-plan.time(position))*60/tempoBpm()
     const balance=audio.settings[n.hand]/100
     if(!midi.sendNote(n.midi,duration,n.velocity*balance*audio.settings.master/100))
       audio.playListenNote(n.midi,duration,n.velocity,balance)
@@ -797,7 +901,7 @@ function tick(now){
   while(guideIndex<guideNotes.length&&guideNotes[guideIndex].at<=position){
    const n=guideNotes[guideIndex++],remaining=n.off-position
    if(remaining>0&&+$('guideVolume').value)
-    audio.playNote(n.midi,remaining*60/book.bpm,n.velocity,audio.settings[n.hand]/100,false,true)
+    audio.playNote(n.midi,remaining*60/tempoBpm(),n.velocity,audio.settings[n.hand]/100,false,true)
   }
   const upcoming=take.upcoming(position)
   if(upcoming!==take.next)highlight(upcoming)
@@ -807,7 +911,7 @@ function tick(now){
 function inputBeat(timestamp){
  const now=performance.now()
  const at=timestamp>0&&timestamp<=now+1&&now-timestamp<1000?timestamp:now
- return position+(at-last)*book.bpm/60000
+ return position+(at-last)*tempoBpm()/60000
 }
 function press(midi,touch=false,velocity,timestamp){
  if(touch&&assessing&&playing)return
@@ -818,7 +922,12 @@ function press(midi,touch=false,velocity,timestamp){
  k.classList.add('down')
  if(!playing||preparing||counting||mode==='listen'||(mode==='along'&&!started))return
  const beat=mode==='along'?inputBeat(timestamp):position
- const match=take.press(midi,beat,mode==='wait'?null:playWindowMs*book.bpm/60000)
+ if(mode==='along'){
+  liftRecorded(midi,beat)
+  const event={midi,at:beat,velocity:velocity??.72}
+  recording.push(event);held.set(midi,event)
+ }
+ const match=take.press(midi,beat,mode==='wait'?null:playWindowMs*tempoBpm()/60000)
  if(assessing)capture.strike(midi,match,beat,velocity)
  if(!match)k.classList.add('wrong')
  else for(const id of match.ids)layout.noteElements.get(id)?.classList.add('hit')
@@ -829,7 +938,13 @@ function previewKey(key){
  if(!playing&&midi.sendNote(key,.55,.72*audio.settings.master/100))return
  audio.playNote(key,.55,.72,1,true)
 }
-function release(midi){keys.get(midi)?.classList.remove('down','wrong')}
+function liftRecorded(key,beat){
+ const event=held.get(key)
+ if(event){event.end=beat;held.delete(key)}
+}
+function release(midi,timestamp){
+ if(held.has(midi))liftRecorded(midi,inputBeat(timestamp))
+ keys.get(midi)?.classList.remove('down','wrong')}
 for(let i=21,w=0;i<=108;i++){
  const name=midiToPitch(i),black=name.includes('#')
  const k=el($('keyboard'),'button',/^C\d/.test(name)?name:'')
@@ -844,7 +959,7 @@ for(let i=21,w=0;i<=108;i++){
 let lastPort
 const midi=new MidiEngine({onNoteOn:(n,v,t)=>press(n,false,v,t),onNoteOff:(n,t)=>{
  if(assessing&&playing&&!counting&&!preparing)capture.lift(n,inputBeat(t))
- release(n)
+ release(n,t)
 },onStatusChange:s=>{
  const pick=$('midiInput')
  pick.replaceChildren(...(s.ports||[]).map(p=>new Option(p.name||'Piano',p.id)))
@@ -873,7 +988,7 @@ document.addEventListener('keydown',e=>{
 $('play').onclick=()=>start();$('reset').onclick=reset
 $('bpm').onchange=()=>{book.bpm=Math.min(220,Math.max(30,Math.round(+$('bpm').value)||80));$('bpm').value=book.bpm;persist(book)}
 for(const id of ['mode','lo','hi','loop','hand','labels'])$(id).onchange=()=>{if(id==='lo'||id==='hi')readRange();reset();draw();focusBar=-1;seek();$('metro').disabled=mode==='wait'}
-document.addEventListener('visibilitychange',()=>{if(document.hidden)stop()})
+document.addEventListener('visibilitychange',()=>{if(document.hidden){stopReplay();stop()}})
 let resizeFrame
 window.onresize=()=>{
  cancelAnimationFrame(resizeFrame)

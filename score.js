@@ -255,13 +255,13 @@ export const ranks=[
  {name:'Explorer',accuracy:50,ms:300},
  {name:'Starter',accuracy:0,ms:playWindowMs}
 ]
-export function gradeTake(take,bpm){
+export function pairMistakes(take,bpm){
  const msPerBeat=60000/bpm
- const hits=take.notes.filter(n=>n.hit)
  const gaps=take.notes.filter(n=>!n.hit)
  // Pair a wrong pitch with one unplayed target. Corrections and duplicate taps are extras.
- const paired=new Set()
- for(const {beat,midi,duplicate} of take.unmatched){
+ const paired=new Map()
+ for(const press of take.unmatched){
+  const {beat,midi,duplicate}=press
   if(duplicate)continue
   let closest,dist=playWindowMs+1e-6
   for(const n of gaps){
@@ -269,8 +269,13 @@ export function gradeTake(take,bpm){
    const d=Math.abs(beat-n.at)*msPerBeat
    if(d<dist&&midi!==n.midi&&!paired.has(n)){closest=n;dist=d}
   }
-  if(closest)paired.add(closest)
+  if(closest)paired.set(closest,press)
  }
+ return paired
+}
+export function gradeTake(take,bpm){
+ const msPerBeat=60000/bpm,paired=pairMistakes(take,bpm)
+ const hits=take.notes.filter(n=>n.hit),gaps=take.notes.filter(n=>!n.hit)
  const wrong=paired.size,extra=take.unmatched.length-wrong,missed=gaps.length-wrong
  const total=take.notes.length
  const accuracy=100*hits.length/Math.max(1,total+extra)
