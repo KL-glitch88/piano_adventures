@@ -2,7 +2,8 @@
  * Web MIDI API handler for USB & Bluetooth MIDI piano keyboards.
  */
 export class MidiEngine {
-  constructor({ onNoteOn, onNoteOff, onStatusChange }) {
+  constructor({ onNoteOn, onNoteOff, onStatusChange, onSustain }) {
+    this.onSustain = onSustain
     this.onNoteOn = onNoteOn || (() => {});
     this.onNoteOff = onNoteOff || (() => {});
     this.onStatusChange = onStatusChange || (() => {});
@@ -94,7 +95,9 @@ export class MidiEngine {
   _handleMessage(event) {
     const [status, data1, data2] = event.data;
     const cmd = status & 0xf0;
-    if (cmd === 0x90 && data2 > 0) {
+    if (cmd === 0xb0 && data1 === 64) {
+      this.onSustain?.(data2 >= 64, event.timeStamp)
+    } else if (cmd === 0x90 && data2 > 0) {
       // Note On
       this.onNoteOn(data1, data2 / 127, event.timeStamp);
     } else if (cmd === 0x80 || (cmd === 0x90 && data2 === 0)) {

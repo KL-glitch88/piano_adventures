@@ -1,3 +1,4 @@
+import {coach,PedalCapture} from './expression-coach.js'
 import {logTake,openHistory} from './history.js'
 import {KeyCapture,assess,performanceGrade} from './technique.js'
 import {markings,toggleMark} from './articulations.js'
@@ -48,7 +49,7 @@ function refresh(){
  $('download').title='Export the current primary MusicXML'
 }
 function openBook(item,tab='studio'){
- exitCoach();stop();book=item;idx=0;undo=[];redo=[]
+ exitCoach();stop();$('melody').value='';book=item;idx=0;undo=[];redo=[]
  if(url)URL.revokeObjectURL(url)
  url=item.pdf?URL.createObjectURL(item.pdf):null;$('pdf').hidden=!url
  refresh()
@@ -321,6 +322,7 @@ $('prev').onclick=()=>review(idx-1);$('next').onclick=()=>review(idx+1)
 for(const tab of ['library','review','studio'])$(tab).onclick=()=>switchTo(tab)
 
 const audio=new AudioEngine(),keys=new Map()
+let pedal=new PedalCapture(),expressionPlan
 let assessing=false,capture=new KeyCapture(),eventMap=new Map()
 let position=0,take,playing=false,raf,last,click=-1,mode='wait',focusBar=-1,finishAt=0
 let counting=false,preparing=false,started=false
@@ -539,13 +541,14 @@ function stop(){
  if(playing)for(const event of held.values())event.end=Math.min(position,passage.length)
  held.clear()
  if(assessing&&playing&&position<passage.length){
+  if(started)pedal.interrupted=true
   for(const n of capture.down.values())n.interrupted=true
   capture.down.clear()
  }
  generation++;preparing=false;audio.silence();midi.panic()
  if(counting){counting=false;put('prompt','Count-in cancelled')}
  cancelAnimationFrame(raf);playing=false;put('play','▶ Start')
- for(const id of ['midiInput','notation','hand','mode','lo','hi','bpm','loop','labels','lead','guide'])$(id).disabled=false
+ for(const id of ['midiInput','melody','notation','hand','mode','lo','hi','bpm','loop','labels','lead','guide'])$(id).disabled=false
  lockCoach()
 }
 function highlight(next){
@@ -591,7 +594,8 @@ function reset(){
  $('lastGem').hidden=true
  stop();recording=[];started=false;assessing=$('mode').value==='performance'
  mode=assessing?'along':$('mode').value
- $('performanceHint').hidden=!assessing
+ $('performanceHint').hidden=!assessing||$('hand').value!=='both'
+ pedal=new PedalCapture()
  capture=new KeyCapture()
  if(assessing)eventMap=new Map(a.notes.map(e=>[e.id,e]))
  $('guidePanel').hidden=$('leadLabel').hidden=mode!=='along'
@@ -600,7 +604,7 @@ function reset(){
  // Guide notes never enter the player's Take or MIDI input.
  const hand=guideHand($('guide').value,$('hand').value)
  guideNotes=mode==='along'&&hand!=='silent'?passage.notes(hand):[]
- if(assessing)passage.listen(take.notes,{expression:true,pedal:'off'})
+ if(assessing)expressionPlan=passage.listen(take.notes,{expression:true,pedal:'off'}).expressionPlan
  if(mode==='along'){
   if(guideNotes.length)passage.listen(guideNotes,{expression:true,pedal:'off'})
   guideSettings()
@@ -629,7 +633,7 @@ async function start(looping=false){
  if(finishAt||!take)reset()
  if(!take.notes.length){notify('No playable notes for this hand in the selected bars.');return}
  audio.ensureContext();playing=true;put('play','Ⅱ Pause')
- for(const id of ['midiInput','notation','hand','mode','lo','hi','bpm','loop','labels','lead','guide'])$(id).disabled=true
+ for(const id of ['midiInput','melody','notation','hand','mode','lo','hi','bpm','loop','labels','lead','guide'])$(id).disabled=true
  if(mode==='listen'||guideNotes.length){
   const run=++generation
   preloadAt=position
@@ -693,7 +697,9 @@ function showGrade(g,report){
  $('levels').replaceChildren()
  $('technique').replaceChildren()
  $('technique').hidden=$('performanceRule').hidden=!g.expression
+ $('coaching').hidden=!g.coaching
  if(g.expression)showExpression(g.expression)
+ if(g.coaching)showCoaching(g.coaching)
  if(waiting)showWaitGrade(g)
  else showAlongGrade(g)
  put('stars','★'.repeat(g.stars))
@@ -704,6 +710,21 @@ function showGrade(g,report){
  prepareReport(waiting,report)
  $('result').showModal()
  $('result').scrollTop=0
+}
+function showCoaching({rows,messages}){
+ const panel=$('coachingRows')
+ panel.replaceChildren()
+ const passed=rows.filter(r=>r.ok).length
+ put('coachingTitle','Expression tips'+(rows.length?' · '+passed+' of '+rows.length+' matched':''))
+ $('coaching').open=rows.some(r=>!r.ok)
+ for(const r of rows){
+  const item=el(panel,'article','')
+  item.className=r.ok?'matched':'adjust'
+  el(item,'b',(r.ok?'✓ ':'Try · ')+r.skill+' · Bar '+r.bar+' · '+r.part)
+  el(item,'p',r.detail)
+ }
+ for(const text of messages)el(panel,'p',text)
+ if(!rows.length)el(panel,'p','Try a complete marked phrase. For balance feedback, practise both hands and choose the melody hand.')
 }
 function showExpression(report){
  const panel=$('technique')
@@ -846,6 +867,7 @@ function finish(){
   const waiting=mode==='wait'
   const base=waiting?gradeWait(take):gradeTake(take,tempoBpm())
   const g=assessing?performanceGrade(base,assess(take.notes,eventMap,tempoBpm(),passage.length)):base
+  if(assessing)g.coaching=coach(take.notes,eventMap,expressionPlan,pedal,tempoBpm(),$('hand').value==='both'?$('melody').value:'')
   const report=waiting?null:analyse(take,tempoBpm(),passage,chosen)
   logTake(book,{
    mode:assessing?'performance':mode,hand:$('hand').value,bars:passage.label,
@@ -972,7 +994,9 @@ for(let i=21,w=0;i<=108;i++){
  k.onclick=e=>{if(!e.detail){press(i,true);release(i)}}
 }
 let lastPort
-const midi=new MidiEngine({onNoteOn:(n,v,t)=>press(n,false,v,t),onNoteOff:(n,t)=>{
+const midi=new MidiEngine({onSustain:(down,t)=>{
+ if(playing&&assessing&&started&&!counting&&!preparing)pedal.record(inputBeat(t),down)
+},onNoteOn:(n,v,t)=>press(n,false,v,t),onNoteOff:(n,t)=>{
  if(assessing&&playing&&!counting&&!preparing)capture.lift(n,inputBeat(t))
  release(n,t)
 },onStatusChange:s=>{

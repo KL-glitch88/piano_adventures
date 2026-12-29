@@ -73,6 +73,10 @@ export function selection(score,bars){
    return {...s,shift,elapsed}
   })
   return {
+   expressionPlan:{
+    marks:plan.marks,pedals:plan.pedals,length,bar:x=>current(x).index+1,
+    ranges:sections.map(s=>({from:edge(s.start),to:edge(s.end),offset:s.offset}))
+   },
    time(x){
     if(x>=length)return elapsed
     const s=clock.find(c=>x<c.until)

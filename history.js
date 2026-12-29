@@ -8,7 +8,8 @@ const limit=500
 // Keep only aggregate results, never recorded keystrokes or score data.
 export function logTake(piece,settings,grade,report,now=Date.now()){
  const {name,stars,total,wrong,accuracy,mean,extra,missed}=grade
- const item={...settings,time:now,revision:piece.revision||1,name,stars,total,wrong,
+ const tips=grade.coaching?.rows
+ const item={...settings,coaching:tips?.length?tips.filter(r=>r.ok).length+'/'+tips.length:null,time:now,revision:piece.revision||1,name,stars,total,wrong,
   accuracy,mean,extra,missed,expression:grade.expression?.percent??null,
   focus:report?report.rows.filter(r=>r.focus).map(r=>r.i+1):null}
  piece.earlier??=piece.history.slice()
@@ -98,6 +99,7 @@ function compare(list){
    add(row,'small',dateTime.format(t.time)+(t.loop?' · Loop':''))
    add(row,'b',t.name+' · '+t.stars+'/5')
    add(row,'div',metrics(t).map(([k,v])=>k+' '+v).join(' · '))
+   if(t.coaching)add(row,'div','Expression tips · '+t.coaching+' matched')
    if(!wait)add(row,'small',t.missed+' missed · '+t.wrong+' wrong · '+t.extra+' extra'+(t.focus.length?' · Revisit bars '+t.focus.join(', '):''))
   }
   index+=10;more.hidden=index>=list.length

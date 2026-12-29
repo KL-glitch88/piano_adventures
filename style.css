@@ -292,3 +292,10 @@ body.reading :is(header,#work>.heading,#notice,.keys){display:none}
 .takeList b{display:block}
 .historyBody small,#historyNote{font-size:12px;letter-spacing:normal;color:var(--muted)}
 #takeHistory{flex:0 1 auto}
+
+#performanceHint{gap:6px}
+#coaching{text-align:left;padding:10px 12px}
+#coachingRows article{margin:10px 0;padding:5px 10px;border-left:3px solid var(--teal)}
+#coachingRows .adjust{border-color:#d9922c;background:#fff8e9}
+#coaching p{margin:4px 0}
+#coaching>p{font-size:12px}

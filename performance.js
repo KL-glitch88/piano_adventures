@@ -18,7 +18,10 @@ export function performancePlan(score,notes,settings,end){
    if(node.localName==='attributes')divisions=Number(get('divisions'))||divisions
    if(node.localName==='direction'){
     const at=cursor+(Number(get('offset'))||0)/divisions
-    const level=dynamic[node.querySelector('dynamics > *')?.localName]
+    const symbol=node.querySelector('dynamics > *')?.localName
+    const level=dynamic[symbol]
+    const staff=({1:'rh',2:'lh'})[get('staff')]
+    const number=node.querySelector('wedge')?.getAttribute('number')||'1'
     const word=(get('words')||'').toLowerCase()
     const wedge=node.querySelector('wedge')?.getAttribute('type')
     const pedal=node.querySelector('pedal')?.getAttribute('type')
@@ -26,7 +29,7 @@ export function performancePlan(score,notes,settings,end){
     if(/ped(?:ale)?\.?\s+simile/.test(word))similarFrom=at
     const ramp=/cresc/.test(word)&&!/decresc/.test(word)||wedge==='crescendo'?1:
      /dim\b|dimin|decresc/.test(word)||wedge==='diminuendo'?-1:0
-    if(level||ramp||wedge==='stop'||/rit\b|ritard|rall|a tempo/.test(word))marks.push({at,level,ramp,word,wedge})
+    if(level||ramp||wedge==='stop'||/rit\b|ritard|rall|a tempo/.test(word))marks.push({at,level,ramp,word,wedge,staff,number,symbol})
    }
    if(['note','backup','forward'].includes(node.localName)&&!node.querySelector('chord,grace'))
     cursor+=(node.localName==='backup'?-1:1)*(+get('duration')||0)/divisions
@@ -88,5 +91,5 @@ export function performancePlan(score,notes,settings,end){
   }
   n.off=Math.min(end,off)
  }
- return {beat,time}
+ return {beat,time,marks,pedals}
 }

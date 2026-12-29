@@ -34,7 +34,8 @@
 </select></label>
 <label>Guide volume <input id="guideVolume" type="range" min="0" max="100" value="50"></label>
 <output id="guideLevel" for="guideVolume">50%</output>
-<span id="performanceHint" hidden>Checks timing, key releases and touch.</span><span id="guideHint"></span>
+<label id="performanceHint" hidden>Melody
+<select id="melody" aria-label="Melody hand for balance feedback"><option value="">Off</option><option value="rh">Right</option><option value="lh">Left</option></select></label><span id="guideHint"></span>
 </div>
 </div>
 <div class="card sheet">
@@ -104,6 +105,11 @@
   <div class="metrics alongOnly"><div><b id="accuracy"></b>Note accuracy</div><div><b id="timing"></b>Average timing error</div></div>
   <div class="breakdown alongOnly"><div><b id="correct"></b>Correct</div><div><b id="missed"></b>Missed</div><div><b id="wrong"></b>Wrong</div><div><b id="extra"></b>Extra</div></div>
   <section id="technique" hidden></section>
+  <details id="coaching" hidden>
+   <summary id="coachingTitle"></summary>
+   <div id="coachingRows"></div>
+   <p>These tips do not affect stars. Touch uses MIDI velocity (1–127). A difference of 5 is a guide. Pedal checks use on/off changes within 220 ms of the marking.</p>
+  </details>
   <p id="goal"></p>
   <section class="alongOnly" id="insights">
    <div id="planStatus"></div>
