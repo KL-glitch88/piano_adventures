@@ -72,7 +72,9 @@ summary{color:var(--teal);cursor:pointer;font-weight:600}details li{margin:4px 0
  .top{min-height:54px;padding:6px 0}
  #work > .heading{padding:8px 0}
  #work h1{font-size:30px;margin:1px 0 3px}
- .controls{padding:8px;gap:7px;margin-bottom:8px}
+ .controls{padding:8px;gap:7px 6px;margin-bottom:8px}
+ .controls > :is(button,select){padding-inline:8px}
+ .controls > label{column-gap:6px}
  .strip{min-height:34px;padding:5px 14px}
  #stage{height:clamp(226px,calc(100vh - 440px),360px)}
  .keys{padding:6px 12px 10px;margin:8px 0}

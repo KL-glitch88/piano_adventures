@@ -80,7 +80,7 @@ export function display(data,score,passage,bpm,hand,printed){
   svg.setAttribute('viewBox',[0,sys.yTop-6,layout.width,sys.height+12].join(' '))
   svg.style.aspectRatio=layout.width+'/'+(sys.height+12)
   svg.querySelector('.selectedMeasure')?.classList.remove('selectedMeasure')
-  svg.querySelector('[data-measure="'+row.i+'"]')?.classList.add('selectedMeasure')
+  svg.querySelector('.measure-hit-rect[data-measure="'+row.i+'"]')?.classList.add('selectedMeasure')
   const pane=$('heatWindow')
   pane.scrollLeft=(m.xStart+m.xEnd)*svg.clientWidth/(2*layout.width)-pane.clientWidth/2
   const log=$('noteLog');log.replaceChildren()
