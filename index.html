@@ -60,7 +60,8 @@
 <div class="row controls card"><button id="prev">←</button><label>Bar <input type="number" id="inspect" min="1"></label><button id="next">→</button><button id="undo">Undo edit</button><button id="redo">Redo</button><button id="approve" class="primary">Mark reviewed</button></div>
 <div class="cols"><aside class="card" id="queue"></aside><div><div id="compare" class="card"></div><div id="source"></div></div></div>
 </section></section>
-<section id="shelf" hidden><div class="heading"><div><small>LOCAL COLLECTION</small><h1>Music library</h1>Stored in this browser. Export edits before clearing site data.</div></div><div id="books"></div></section>
+<section id="shelf" hidden><div class="heading"><div><small>LOCAL COLLECTION</small><h1>Music library</h1>Stored in this browser. Back up before clearing site data.</div>
+<div class="row"><button id="backupBtn">Back up library</button><button id="restoreBtn">Restore backup</button><input hidden id="restoreFile" type="file" accept=".zip"></div></div><div id="books"></div></section>
 </main>
 <dialog id="barPicker" aria-labelledby="pickTitle">
  <small>PRACTICE STUDIO</small>
@@ -135,7 +136,16 @@
   <div class="row"><button id="takeHistory">History</button><button id="resultDone">Done</button><button class="primary" id="again">▶ Try again</button></div>
  </div>
 </dialog>
-<dialog id="modal"><form id="form"><small>ADD TO LIBRARY</small><h2>Import a score</h2>
+<dialog id="transfer" aria-labelledby="transferTitle">
+ <div class="historyTop"><strong id="transferTitle"></strong><button id="closeTransfer">Close</button></div>
+ <div class="historyBody">
+  <p id="transferMessage" role="status"></p>
+  <div id="transferRows"></div>
+ </div>
+ <div class="transferBottom"><p role="alert" id="transferError"></p><button class="primary" id="applyTransfer" hidden>Import selected</button></div>
+</dialog>
+<dialog id="modal"><form id="form"><small>ADD TO LIBRARY</small><h2>Import scores</h2>
+<p><b>Bulk import</b> · Select multiple ZIPs together, one piece per ZIP. For a full backup use Library → Restore backup.</p>
 <p><b>Reviewed piece</b> · Choose the returned ZIP or select Verified.musicxml and Verified.json together with the PDF.</p>
 <p><b>Raw scans</b> · Choose a scanner ZIP or select one or two scores and their optional summaries.</p>
 <label class="drop">ZIP, MusicXML, MXL, JSON or PDF<input id="files" type="file" multiple required accept=".zip,.musicxml,.xml,.mxl,.pdf,.json"></label>

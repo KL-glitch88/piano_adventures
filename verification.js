@@ -3,13 +3,16 @@ import {archiveEntries,unpack} from './mxl.js'
 export async function bundle(files){
  const zip=files.find(f=>/\.zip$/i.test(f.name))
  if(!zip)return files
- if(files.length!==1||zip.size>128*1024*1024)throw Error('Choose a single review ZIP up to 128 MB.')
- const items=archiveEntries(await zip.arrayBuffer()),out=[],names=new Set()
+ if(files.length!==1||zip.size>128*1024*1024)throw Error('Each piece ZIP must be at most 128 MB.')
+ let items
+ try{items=archiveEntries(await zip.arrayBuffer())}catch{throw Error('Unreadable ZIP. Download the complete file and try again.')}
+ if(items.has('library.json'))throw Error('Use Library → Restore backup to open a library ZIP.')
+ const out=[],names=new Set()
  for(const [path,entry] of items){
   if(path.startsWith('__MACOSX/'))continue
   const name=path.split('/').pop(),key=name.toLowerCase()
   if(!/^(verified|combined-(homr|legato))\.(musicxml|json)$|^original\.pdf$|^differences\.json$/i.test(name))continue
-  if(names.has(key))throw Error('Duplicate score files in ZIP. Import one piece at a time.')
+  if(names.has(key))throw Error('Duplicate score files in ZIP. Choose a separate ZIP for each piece.')
   names.add(key)
   const data=await unpack(entry,key==='original.pdf'?128*1024*1024:16*1024*1024)
   out.push(new File([data],name))

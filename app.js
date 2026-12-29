@@ -1,3 +1,4 @@
+import {setupLibrary,commitBooks} from './library-tools.js'
 import {coach,PedalCapture} from './expression-coach.js'
 import {logTake,openHistory} from './history.js'
 import {KeyCapture,assess,performanceGrade} from './technique.js'
@@ -89,6 +90,7 @@ function library(){
   el(row,'button','Open studio',()=>openBook(entry)).className='primary'
   el(row,'button','Review',()=>openBook(entry,'review'))
   el(row,'button','History',()=>viewHistory(entry))
+  if(entry.versions?.length)el(row,'button','Versions',()=>versions(entry))
   if(entry.id!=='demo')el(row,'button','Remove',()=>{
    if(!confirm('Remove '+entry.title+' from this browser?'))return
    books=books.filter(x=>x!==entry);persist(entry,true)
@@ -97,12 +99,15 @@ function library(){
  }
 }
 $('import').onclick=()=>{stop();$('form').reset();put('error','');put('picked','HOMR is the primary scan when both engines are present.');$('modal').showModal()}
-$('cancel').onclick=()=>$('modal').close()
-$('files').onchange=()=>put('picked',[...$('files').files].map(f=>f.name).join(' · '))
-$('form').onsubmit=async e=>{
- e.preventDefault();$('submit').disabled=true
- try{
-  const inputs=[...$('files').files]
+const versions=setupLibrary({list:()=>books,parse:parsePiece,notify,save:async(rows,open)=>{
+ await commitBooks(db,rows)
+ const saved=rows.map(r=>r.item),ids=new Set(saved.map(r=>r.id))
+ books=[...saved,...books.filter(b=>!ids.has(b.id))]
+ const first=saved[0]
+ if(open)openBook(first,first.report||first.alt||readScore(first.xml).issues.length?'review':'studio')
+ else openBook(books.find(b=>b.id===book.id)||first,'library')
+}})
+async function parsePiece(inputs){
   const files=await bundle(inputs), scores=[],maps=[],pdfs=[]
   let meta,selection
   for(const f of files){
@@ -140,8 +145,7 @@ $('form').onsubmit=async e=>{
   const item={id:crypto.randomUUID(),xml:first.xml,alt:second?.xml,primary:report?'Reviewed score':first.engine,secondary:second?.engine,
    title:p.title,bpm:p.bpm||second?.p.bpm||80,pdf:pdfs[0],pages:meta?.pages||map?.pages,seen:[],history:[],report,original: first.xml}
   if(!meta)item.pages=pdfPages(item.pages,selection,$('pdfLayout').value)
-  books.unshift(item);persist(item);$('modal').close();openBook(item,report||second||p.issues.length?'review':'studio')
- }catch(err){put('error',err.message)}finally{$('submit').disabled=false}
+  return item
 }
 function pageOf(i){return Number(book.pages?.find(p=>p.first_measure<=i+1&&p.last_measure>=i+1)?.pdf_page)||a.measures[i].page}
 $('pdf').onclick=()=>window.open(url+'#page='+pageOf(view==='review'?idx:passage.current(position).index),'_blank','noopener')

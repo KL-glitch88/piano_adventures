@@ -299,3 +299,20 @@ body.reading :is(header,#work>.heading,#notice,.keys){display:none}
 #coachingRows .adjust{border-color:#d9922c;background:#fff8e9}
 #coaching p{margin:4px 0}
 #coaching>p{font-size:12px}
+
+/* Local library transfers */
+#transfer,#modal{max-height:92dvh;overflow:auto;overflow-wrap:anywhere}
+#transfer{padding:0;width:min(580px,96%)}
+#transferRows article{border:1px solid var(--line);padding:12px;border-radius:10px;margin:10px 0}
+#transferRows p{margin:4px 0}
+#transferRows small{display:block;color:var(--ink);font-size:13px;letter-spacing:normal}
+#transferRows select{width:100%;margin-top:10px;text-overflow:ellipsis}
+#transferRows .badFile,#transferError:not(:empty){background:#fff0e3;color:#813214}
+#transferRows .badFile p{color:inherit}
+#transferRows label{flex-wrap:nowrap;gap:6px;font-size:14px}
+.transferBottom{position:sticky;bottom:0;background:white;text-align:right;padding:10px 18px;border-top:1px solid var(--line)}
+#transferError{margin:0 0 8px;padding:8px;text-align:left}
+#transferError:empty,.transferBottom:has(button[hidden]):has(p:empty){display:none}
+#modal input[type=file]{max-width:100%}
+.book{overflow-wrap:anywhere}
+@media(max-width:480px){#modal{padding:16px}#shelf .heading .row{gap:6px}#shelf .heading button{padding:8px}}
