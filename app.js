@@ -1,3 +1,4 @@
+import {markings,toggleMark} from './articulations.js'
 import {tieTarget,addTie,addSlur,removeCurve} from './curves.js'
 import {clefSummary} from './clefs.js'
 import {selection,barLabel,parseBars} from './bar-selection.js'
@@ -192,6 +193,22 @@ function changeCurve(edit){
   updateXml(new XMLSerializer().serializeToString(a.doc))
  }catch(err){notify(err.message)}
 }
+function markingControls(cell,ev,primary){
+ const names=Object.keys(ev.marks)
+ if(names.length)el(cell,'small',names.map(k=>markings[k][0]).join(' + ')).className='mark-label'
+ if(!primary)return
+ const menu=el(cell,'select','')
+ menu.className='mark-menu'
+ const target=ev.rest?'rest':ev.markGroup.length>1?'chord':ev.pitches[0]
+ menu.setAttribute('aria-label','Articulation for '+target+' at beat '+(ev.beat+1))
+ el(menu,'option',ev.markGroup.length>1?'Chord marks':'Marks').value=''
+ for(const [key,[name,hint]] of Object.entries(markings)){
+  if(ev.rest&&key!=='fermata')continue
+  const opt=el(menu,'option',(ev.marks[key]?'Remove ':'Add ')+name)
+  opt.value=key;opt.title=hint
+ }
+ menu.onchange=()=>{if(menu.value)changeCurve(()=>toggleMark(ev,menu.value))}
+}
 function curveControls(cell,ev,primary){
  const location=n=>n.pitches[0]+' · bar '+(n.i+1)+' beat '+Number((n.beat+1).toFixed(3))
  for(const link of ev.links){
@@ -225,6 +242,10 @@ function review(i){
   btn.classList.toggle('on',n===idx)
  }
  el(d,'small','PAGE '+pageOf(idx)+'   /   BAR '+(idx+1)+' OF '+a.measures.length)
+ const help=el(d,'details','')
+ el(help,'summary','How to play the markings')
+ for(const [name,hint] of Object.values(markings))el(help,'p',name+' · '+hint)
+ el(help,'p','Use Marks to add or remove a symbol. Chord marks apply to the same hand and voice. Expressive Listen mode demonstrates the markings.')
  if(book.report){
   const panel=el(d,'details','')
   el(panel,'summary',book.edited?'Original review · score edited since import':'Verification report · '+book.report.changes.length+' changes')
@@ -267,6 +288,7 @@ function review(i){
       updateXml(new XMLSerializer().serializeToString(a.doc))
      }
     }
+    markingControls(cell,ev,s===a)
     btn.title='Beat '+(ev.beat+1)+' · '+ev.duration+' quarter beats'
     btn.disabled=s!==a||ev.rest||ev.start||ev.stop
    }
@@ -553,7 +575,10 @@ function reset(){
  // Guide notes never enter the player's Take or MIDI input.
  const hand=guideHand($('guide').value,$('hand').value)
  guideNotes=mode==='along'&&hand!=='silent'?passage.notes(hand):[]
- if(mode==='along')guideSettings()
+ if(mode==='along'){
+  if(guideNotes.length)passage.listen(guideNotes,{expression:true,pedal:'off'})
+  guideSettings()
+ }
  put('scoreinfo',take.notes.length+' key presses')
  $('metro').disabled=mode==='wait'
  feedback();seek()
@@ -726,16 +751,16 @@ function tick(now){
    }
    for(const id of n.ids)layout.noteElements.get(id)?.classList.add('playing')
   }
-  if(!n.ended&&position>=n.at+n.len){
+  if(!n.ended&&position>=(mode==='listen'?n.off:n.at+n.len)){
    n.ended=true
    for(const id of n.ids)layout.noteElements.get(id)?.classList.remove('playing')
   }
  }
  if(mode==='along'){
   while(guideIndex<guideNotes.length&&guideNotes[guideIndex].at<=position){
-   const n=guideNotes[guideIndex++],remaining=n.at+n.len-position
+   const n=guideNotes[guideIndex++],remaining=n.off-position
    if(remaining>0&&+$('guideVolume').value)
-    audio.playNote(n.midi,remaining*60/book.bpm,.65,audio.settings[n.hand]/100,false,true)
+    audio.playNote(n.midi,remaining*60/book.bpm,n.velocity,audio.settings[n.hand]/100,false,true)
   }
   const upcoming=take.upcoming(position)
   if(upcoming!==take.next)highlight(upcoming)

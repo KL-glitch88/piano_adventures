@@ -51,3 +51,9 @@ In Review, **Tie to** appears for a matching pitch in the same voice immediately
 Choose **Start slur**, move to the last note (using the bar controls if necessary), then choose **End slur**. Play each note under the curve. Listen with expression enabled to hear connected articulation. Practice scores attacks and does not grade key release or legato technique.
 
 Remove a link from either endpoint. Undo and redo work for both markings. Export MusicXML to retain edits outside the browser. The app draws curves from MusicXML endpoints and adapts them to the screen. It does not infer missing marks from PDF images.
+
+### Articulations
+
+Studio draws staccato, staccatissimo, tenuto, accent, marcato (strong-accent) and fermatas. In Review, open **How to play the markings** for playing tips. Use **Marks** on a note or **Chord marks** on a chord to add or remove markings. Rest editing is limited to fermatas. Chord marks apply within a single hand, voice, onset and staff. Previous MusicXML can be opened directly. Corrections support undo, redo and MusicXML export.
+
+Expressive Listen uses approximate teaching defaults. Staccato plays 42% of the written duration and staccatissimo plays 24%. Tenuto holds the full value. Accent and marcato add 0.12 and 0.22 to normalised attack strength, capped at 1. Fermatas stretch the Listen clock by 1.55×. Pedal can sustain detached notes. Turn pedal off to hear the releases clearly. Tied chains keep their full duration. Play Along guide notes use articulation with a steady practice clock. Key-release timing and dynamics are not graded.

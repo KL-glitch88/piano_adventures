@@ -351,3 +351,33 @@ test('Tie target requires matching voice, pitch and time even when staff changes
  b.pitches=['D4']
  assert.ok(!tieTarget(score,a))
 })
+
+import {expressionFor,readMarkings} from './articulations.js'
+test('Detached notes override slur overlap, tenuto and fermata retain full length',()=>{
+ assert.equal(expressionFor({staccato:true},true).join,false)
+ assert.equal(expressionFor({staccato:true}).gate,.42)
+ assert.equal(expressionFor({staccatissimo:true}).gate,.24)
+ assert.equal(expressionFor({tenuto:true}).gate,1)
+ assert.equal(expressionFor({fermata:true}).gate,1)
+ assert.ok(expressionFor({'strong-accent':true}).gain>expressionFor({accent:true}).gain)
+})
+test('Articulations affect a chord without leaking into the other hand or voice',()=>{
+ const event=(hand,voice,chord,marked)=>({hand,voice,beat:0,node:{querySelector:key=>
+  key==='chord'?chord:marked&&key.endsWith('> staccato')?{getAttribute:()=>null}:null}})
+ const rh=[event('rh',1,false,false),event('rh',1,true,true),event('lh',1,true,false),event('rh',2,false,false)]
+ readMarkings({rh,lh:[]})
+ assert.deepEqual(rh.map(e=>!!e.marks.staccato),[true,true,false,false])
+})
+test('Ties retain full duration, expression off preserves neutral attacks',()=>{
+ const node={querySelector:()=>null}
+ const rh=['a','b','c'].map(id=>({id,node,marks:{accent:true,staccato:true}}))
+ const score={size:4,measures:[{bar:{children:[]},lh:[],rh}]}
+ const notes=[{at:0,len:2,ids:['a','b']},{at:2,len:1,ids:['c']}]
+ performancePlan(score,notes,{expression:true,pedal:'off'},4)
+ assert.equal(notes[0].off,2)
+ assert.equal(notes[1].off,2.42)
+ assert.ok(notes[1].velocity>.61)
+ performancePlan(score,notes,{expression:false,pedal:'off'},4)
+ assert.equal(notes[1].off,3)
+ assert.equal(notes[1].velocity,.61)
+})

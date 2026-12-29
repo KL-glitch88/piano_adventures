@@ -1,3 +1,4 @@
+import {expressionFor} from './articulations.js'
 import {barAt,boundary} from './meter.js'
 // Build a separate playback plan. Scoring always uses the original beats.
 const dynamic={ppp:.24,pp:.32,p:.43,mp:.53,mf:.63,f:.74,ff:.86,fff:.96}
@@ -31,8 +32,7 @@ export function performancePlan(score,notes,settings,end){
     cursor+=(node.localName==='backup'?-1:1)*(+get('duration')||0)/divisions
   }
   for(const hand of ['lh','rh'])for(const e of m[hand]){
-   const legato=e.legato
-   events.set(e.id,{legato,short:!!e.node.querySelector('staccato,staccatissimo'),accent:!!e.node.querySelector('accent,strong-accent')})
+   events.set(e.id,expressionFor(e.marks,e.legato))
    if(e.node.querySelector('fermata'))holds.push([start+e.beat,start+e.beat+e.duration])
   }
  }
@@ -74,9 +74,9 @@ export function performancePlan(score,notes,settings,end){
   while(levels[j+1]?.at<=n.at)j++
   const d=levels[j],e=events.get(n.ids[0])||{}
   const v=d.until>n.at&&d.from<n.at?d.value+(d.target-d.value)*(n.at-d.from)/(d.until-d.from):d.value
-  n.velocity=expressive?Math.min(1,v+(e.accent ? .12 : 0)):.61
-  const gate=n.ids.length>1?1:expressive?(e.short ? .42 : .95):1
-  const join=expressive&&!e.short&&events.get(n.ids.at(-1))?.legato
+  n.velocity=expressive?Math.min(1,v+(e.gain||0)):.61
+  const gate=n.ids.length>1?1:expressive?(e.gate??.95):1
+  const join=expressive&&events.get(n.ids.at(-1))?.join
   let off=n.at+(join?n.len+Math.min(.04,n.len*.025):n.len*gate)
   if(settings.pedal==='bar'||(settings.pedal==='score'&&n.at>=similarFrom&&n.at>=pedals.at(-1)?.at))off=Math.max(off,boundary(score,indexAt(n.at+n.len-.0001)+1))
   if(settings.pedal==='score'){

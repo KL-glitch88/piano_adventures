@@ -219,3 +219,5 @@ body.reading :is(header,#work>.heading,#notice,.keys){display:none}
 
 .review-note{display:grid;gap:3px;align-self:start}
 .review-note select{width:100%;min-width:0;font-weight:700}
+.review-note .mark-menu{width:100%;max-width:116px;font-size:12px;padding:5px;color:#34445c;background:#f6f8fd}
+.review-note .mark-label{max-width:116px;color:#754412;letter-spacing:0;font-weight:700}

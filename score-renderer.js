@@ -1,3 +1,4 @@
+import {markings} from './articulations.js'
 import {barAt} from './meter.js'
 import {clefs} from './clefs.js'
 import { parsePitch, parseTimeSignature, KEY_SIGNATURES } from './music-utils.js';
@@ -65,12 +66,18 @@ export function staffBounds(measure){
     const staff=hand==='rh'?0:SYSTEM_HEIGHT-STAFF_HEIGHT
     for(const event of measure[hand]){
       const clef=event.clef||measure.clefs?.[hand]||(hand==='rh'?'treble':'bass')
+      const count=Object.keys(event.marks||{}).length
+      const padding=count?(Object.values(event.marks).every(side=>side==='auto')?15:42)+count*12:0
+      if(event.rest&&count){
+        top=Math.min(top,staff-32)
+        bottom=Math.max(bottom,staff+STAFF_HEIGHT+32)
+      }
       for(const name of event.pitches||[]){
         const pitch=parsePitch(name)
         if(!pitch)continue
         const y=diatonicToY(pitch.diatonicIndex+(event.displaySteps||0),staff,clef)
-        top=Math.min(top,y-(event.displaySteps<0?36:18))
-        bottom=Math.max(bottom,y+(event.displaySteps>0?36:18))
+        top=Math.min(top,y-Math.max(padding,event.displaySteps<0?36:18))
+        bottom=Math.max(bottom,y+Math.max(padding,event.displaySteps>0?36:18))
       }
     }
   }
@@ -374,6 +381,7 @@ export function renderScore(svgEl, piece, options = {}) {
           if (isRest) {
             const overlap=events.some(e=>!e.rest&&e.beat<ev.beat+dur&&e.beat+e.duration>ev.beat)
             const offset=overlap?(ev.node?.querySelector('voice')?.textContent==='2'?30:-30):0
+            anchors.set(ev,{x:nx,y:staffTopY+offset+22,staffTopY,stemUp:false,whole:true,fill,sys:sysIdx})
             drawRest(g, nx, staffTopY+offset, dur, enabled ? '#64748b' : '#cbd5e1',dur===beatsPerMeasure);
           } else {
             // Sort pitches low -> high
@@ -391,13 +399,17 @@ export function renderScore(svgEl, piece, options = {}) {
             }
             const avgY = ys.reduce((a, b) => a + b, 0) / ys.length;
             const middleLineY = staffTopY + 2 * LINE_SPACING;
-            const stemUp = avgY > middleLineY;
+            const chord=ev.markGroup||[ev]
+            const chordYs=chord.length===1?ys:chord.map(e=>diatonicToY(
+              parsePitch(e.pitches[0]).diatonicIndex+(e.displaySteps||0),staffTopY,e.clef||clef))
+            const written=chord[0].node?.querySelector?.('stem')?.textContent
+            const stemUp=written==='up'||(written!=='down'&&(Math.min(...chordYs)+Math.max(...chordYs))/2>middleLineY)
             const isOpen = dur >= 2;
             const isWhole = dur >= 3.9;
             const isDotted = Math.abs(dur - 3) < 0.05 || Math.abs(dur - 1.5) < 0.05;
             const isEighth = dur <= 0.6;
 
-            anchors.set(ev,{x:nx,y:avgY,stemUp,fill,sys:sysIdx,whole:isWhole})
+            anchors.set(ev,{x:nx,y:avgY,staffTopY,stemUp,fill,sys:sysIdx,whole:isWhole})
             // Ledger lines
             pitches.forEach((p, i) => {
               const ny = ys[i];
@@ -405,9 +417,9 @@ export function renderScore(svgEl, piece, options = {}) {
             });
 
             // Stem (for non-whole notes)
-            if (!isWhole) {
-              const topNoteY = Math.min(...ys);
-              const botNoteY = Math.max(...ys);
+            if (!isWhole && ev===chord[0]) {
+              const topNoteY = Math.min(...chordYs);
+              const botNoteY = Math.max(...chordYs);
               const stemX = stemUp ? nx + 5.8 : nx - 5.8;
               const stemY1 = stemUp ? botNoteY - 1 : topNoteY + 1;
               const stemY2 = stemUp ? topNoteY - 30 : botNoteY + 30;
@@ -487,6 +499,7 @@ export function renderScore(svgEl, piece, options = {}) {
     svgEl.appendChild(sysGroup);
   }
 
+  drawMarkings(anchors,layout)
   drawCurves(svgEl,piece.curves||[],anchors,layout)
   return layout;
 }
@@ -574,7 +587,11 @@ function drawCurves(svg,curves,anchors,layout){
   if(!a||!b)continue
   const tie=c.kind==='tie'
   const sign=c.side?(c.side==='above'?-1:1):tie?(a.stemUp?1:-1):(c.from.staff==='rh'?-1:1)
-  const edge=p=>p.y+sign*(tie?6:!p.whole&&p.stemUp===(sign<0)?34:10)
+  const edge=p=>{
+   const base=p.y+sign*(tie?6:!p.whole&&p.stemUp===(sign<0)?34:10)
+   const mark=p[sign<0?'above':'below']
+   return !tie&&mark!=null?sign*Math.max(sign*mark,sign*base):base
+  }
   for(let i=a.sys;i<=b.sys;i++){
    const row=layout.systems[i]
    const first=i===a.sys,last=i===b.sys
@@ -604,4 +621,47 @@ function drawCurves(svg,curves,anchors,layout){
   }
  }
  svg.append(group)
+}
+
+// Place short marks nearest the note, weight marks next and holds outside.
+// A dot in the staff belongs in a space, never on a staff line.
+function drawMarkings(anchors,layout){
+ for(const [ev,p] of anchors){
+  if(!ev.marks||ev.markGroup[0]!==ev)continue
+  const points=ev.markGroup.map(e=>anchors.get(e)).filter(Boolean)
+  const group=layout.noteElements.get(ev.id)
+  const top=Math.min(...points.map(q=>q.y)),bottom=Math.max(...points.map(q=>q.y))
+  const offset={above:0,below:0}
+  for(const [k,placement] of Object.entries(ev.marks)){
+   const side=placement==='auto'?(p.stemUp?'below':'above'):placement
+   const sign=side==='below'?1:-1
+   const stem=points.some(q=>!q.whole&&q.stemUp===(sign<0))
+   const outer=sign<0?top:bottom
+   let y=outer+sign*((stem?39:12)+offset[side])
+   if(k==='fermata')y=sign<0?Math.min(y,p.staffTopY-13):Math.max(y,p.staffTopY+STAFF_HEIGHT+13)
+   if(y>=p.staffTopY-1&&y<=p.staffTopY+STAFF_HEIGHT+1){
+    const line=Math.round((y-p.staffTopY)/LINE_SPACING)
+    if(Math.abs(y-p.staffTopY-line*LINE_SPACING)<4)y=p.staffTopY+(line+sign*.5)*LINE_SPACING
+   }
+   const symbol=el('g',{class:'articulation','data-mark':k,transform:`translate(${p.x} ${y})`,
+    fill:p.fill,stroke:p.fill,'stroke-width':2,'stroke-linecap':'round','stroke-linejoin':'round'})
+   symbol.append(el('title',{},markings[k][0]+' · '+markings[k][1]))
+   const path=(d,fill='none')=>symbol.append(el('path',{d,fill}))
+   const dot=cy=>symbol.append(el('circle',{cx:0,cy,r:2.45,stroke:'none'}))
+   switch(k){
+    case 'staccato':dot(0);break
+    case 'staccatissimo':path(`M-2.4 ${sign*3.5} H2.4 L0 ${-sign*3.5}Z`,p.fill);break
+    case 'accent':path('M-6 -3.4 L6 0 L-6 3.4');break
+    case 'tenuto':path('M-5.5 0 H5.5');break
+    case 'strong-accent':{
+     const dir=ev.markGroup.some(e=>e.node.querySelector('strong-accent[type="down"]'))?-1:1
+     path(`M-4 ${4*dir} L0 ${-4*dir} L4 ${4*dir}`);break
+    }
+    case 'fermata':dot(-sign*1.5);path(`M-9 ${-sign*4} Q0 ${sign*15} 9 ${-sign*4}`);break
+   }
+   group.append(symbol)
+   offset[side]=Math.abs(y-outer)-(stem?39:12)+(k==='staccato'?10:13)
+   for(const q of points)q[side]=y+sign*(k==='fermata'?11:7)
+  }
+ }
 }

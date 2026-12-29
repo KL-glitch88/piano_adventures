@@ -1,3 +1,4 @@
+import {readMarkings} from './articulations.js'
 import {readCurves} from './curves.js'
 import {boundary,barAt} from './meter.js'
 import {parsePitch,parseTimeSignature,midiToPitch,keyFromFifths} from './music-utils.js'
@@ -139,6 +140,7 @@ export function readScore(xml){
   carry=m.changes.filter(c=>c.beat>=size).map(c=>({...c,beat:0}))
   m.changes=m.changes.filter(c=>c.beat<size)
   finishClefs(m,active)
+  readMarkings(m)
   for(const h of hands){
    if(!m[h].length)continue
    const end=Math.max(...m[h].map(n=>n.beat+n.duration))
@@ -168,6 +170,10 @@ export function compare(a,b){
    for(const h of hands){
     if(clefSummary(m,h)!==clefSummary(other,h)&&(!i||m.changes.some(c=>c.hand===h)||other.changes.some(c=>c.hand===h)))
      list.push({i,msg:(h==='rh'?'Right':'Left')+' clef differs',hand:h,kind:'clef'})
+   }
+   for(const h of hands){
+    const articulation=bar=>bar[h].flatMap(e=>Object.keys(e.marks||{}).map(k=>[e.beat,e.pitches,k].join('/'))).sort().join(',')
+    if(articulation(m)!==articulation(other))list.push({i,msg:'Articulation differs on '+(h==='rh'?'upper':'lower')+' staff',kind:'articulation',hand:h})
    }
    for(const h of hands)if(sig(m,h)!==sig(other,h)){
     const pitches=bar=>bar[h].flatMap(e=>e.pitches).join(',')
