@@ -381,3 +381,48 @@ test('Ties retain full duration, expression off preserves neutral attacks',()=>{
  assert.equal(notes[1].off,3)
  assert.equal(notes[1].velocity,.61)
 })
+
+import {KeyCapture,assess,performanceGrade} from './technique.js'
+import {sheetGroups} from './sheet.js'
+test('Beams respect written breaks and do not cross independent voices',()=>{
+ const note=(beat,voice,beam)=>({beat,duration:.25,voice,node:{querySelector:k=>k==='type'?{textContent:'16th'}:k.includes('beam')&&beam?{textContent:beam}:null}})
+ const rh=[note(0,1,'begin'),note(.25,1,'end'),note(.5,1,'begin'),note(.75,1,'end'),note(0,2),note(.25,2)]
+ const groups=sheetGroups({rh,timeSignature:'4/4'},'rh')
+ assert.deepEqual(groups.map(g=>g.map(e=>e.voice)),[[1,1],[1,1],[2,2]])
+})
+test('MIDI input selection isolates devices and handles zero velocity as a release',()=>{
+ const events=[],m=new MidiEngine({onNoteOn:(n,v)=>events.push([n,v]),onNoteOff:n=>events.push(n)})
+ const ports=['FP-30','ES920'].map(name=>({id:name,name,state:'connected'}))
+ m.access={inputs:new Map(ports.map(p=>[p.name,p]))}
+ m.selectInput('ES920')
+ assert.equal(ports[0].onmidimessage,null)
+ ports[1].onmidimessage({data:[145,64,86]})
+ ports[1].onmidimessage({data:[145,64,0]})
+ assert.deepEqual(events,[[64,86/127],64])
+})
+test('Performance checks release length, touch contrasts and slurred transitions',()=>{
+ const marks=[{staccato:true},{tenuto:true},{accent:true},{},{},{}]
+ const events=new Map(marks.map((m,i)=>[i,{marks:m,i,voice:'1',legato:i===3}]))
+ const notes=marks.map((m,i)=>({ids:[i],at:i,sourceAt:i,midi:60+i,len:1,hand:'rh',dynamic:i<3?.4:.7}))
+ const capture=new KeyCapture()
+ for(const [i,n] of notes.entries()){
+  capture.strike(n.midi,n,i,[50,52,90,72,74,76][i]/127)
+  capture.lift(n.midi,i+(i===0?.4:1))
+ }
+ const report=assess(notes,events,120,6)
+ assert.equal(report.groups.length,5)
+ assert.equal(report.percent,100)
+ notes[0].lifted=1;notes[1].lifted=1.3;notes[2].strength=40;notes[3].lifted=3.5
+ const poor=assess(notes,events,120,6)
+ assert.deepEqual(poor.misses.map(e=>e.skill),['Staccato','Tenuto','Accent','Legato'])
+ assert.equal(performanceGrade({stars:5},poor).stars,1)
+})
+test('A restrike breaks a tie and missing expression targets do not lower a grade',()=>{
+ const keys=new KeyCapture(),n={ids:['x','y'],at:0,len:2,midi:60}
+ const events=new Map([['x',{i:0}],['y',{i:1}]])
+ keys.strike(60,n,0,.5);keys.strike(60,null,1.95,.5)
+ assert.equal(assess([n],events,60,2).percent,0)
+ const empty=assess([],events,60,2)
+ assert.equal(empty.percent,null)
+ assert.equal(performanceGrade({stars:5},empty).stars,5)
+})

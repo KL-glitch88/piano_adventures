@@ -63,6 +63,7 @@ export function selection(score,bars){
   const plan=performancePlan(score,raw,settings,edge(sections.at(-1).end))
   items.forEach((n,i)=>{
    n.velocity=raw[i].velocity
+   n.dynamic=raw[i].dynamic
    n.off=Math.min(n.until,n.at+(raw[i].off-n.sourceAt))
   })
   let elapsed=0

@@ -1,3 +1,4 @@
+import {KeyCapture,assess,performanceGrade} from './technique.js'
 import {markings,toggleMark} from './articulations.js'
 import {tieTarget,addTie,addSlur,removeCurve} from './curves.js'
 import {clefSummary} from './clefs.js'
@@ -308,6 +309,7 @@ $('prev').onclick=()=>review(idx-1);$('next').onclick=()=>review(idx+1)
 for(const tab of ['library','review','studio'])$(tab).onclick=()=>switchTo(tab)
 
 const audio=new AudioEngine(),keys=new Map()
+let assessing=false,capture=new KeyCapture(),eventMap=new Map()
 let position=0,take,playing=false,raf,last,click=-1,mode='wait',focusBar=-1,finishAt=0
 let counting=false,preparing=false,started=false
 let chosen=[],passage,draft=[]
@@ -466,7 +468,7 @@ function draw(){
  const virtual=zoom?Math.floor(available/scale):Math.min(1060,Math.round(available/scale))
 
  const hand=$('hand').value
- layout=renderScore($('score'),a,{containerWidth:virtual,showLabels:$('labels').checked,showRH:hand!=='lh',showLH:hand!=='rh',
+ layout=renderScore($('score'),a,{printed:$('notation').value==='sheet',containerWidth:virtual,showLabels:$('labels').checked,showRH:hand!=='lh',showLH:hand!=='rh',
  selectedBars:chosen.length<a.measures.length||$('loop').checked?new Set(chosen):null,
  onMeasureClick:jump,
  onNoteClick:info=>{
@@ -499,7 +501,7 @@ function draw(){
    const x=Number(note.getAttribute('cx')),y=Number(note.getAttribute('cy'))
    const curve=document.createElementNS(ns,'path')
    curve.setAttribute('d','M '+(x-25)+' '+(y+6)+' q 12 11 23 0')
-   curve.setAttribute('fill','none');curve.setAttribute('stroke',note.getAttribute('stroke'));group.append(curve)
+   curve.setAttribute('fill','none');curve.setAttribute('stroke',note.getAttribute('stroke'));if(!e.tieFrom)group.append(curve)
    const tt=document.createElementNS(ns,'title');tt.textContent='Tied continuation · hold the previous key';group.append(tt)
   }
  }
@@ -522,10 +524,14 @@ function seek(){
  if(where.x<stage.scrollLeft||where.x>stage.scrollLeft+stage.clientWidth-40)stage.scrollLeft=Math.max(0,where.x-110)
 }
 function stop(){
+ if(assessing&&playing&&position<passage.length){
+  for(const n of capture.down.values())n.interrupted=true
+  capture.down.clear()
+ }
  generation++;preparing=false;audio.silence();midi.panic()
  if(counting){counting=false;put('prompt','Count-in cancelled')}
  cancelAnimationFrame(raf);playing=false;put('play','▶ Start')
- for(const id of ['hand','mode','lo','hi','bpm','loop','labels','lead','guide'])$(id).disabled=false
+ for(const id of ['midiInput','notation','hand','mode','lo','hi','bpm','loop','labels','lead','guide'])$(id).disabled=false
 }
 function highlight(next){
  for(const k of keys.values())k.classList.remove('lh','rh')
@@ -568,13 +574,18 @@ $('guideVolume').oninput=()=>guideSettings(true)
 $('guide').onchange=()=>{reset();guideSettings(true)}
 function reset(){
  $('lastGem').hidden=true
- stop();started=false;mode=$('mode').value
+ stop();started=false;assessing=$('mode').value==='performance'
+ mode=assessing?'along':$('mode').value
+ $('performanceHint').hidden=!assessing
+ capture=new KeyCapture()
+ if(assessing)eventMap=new Map(a.notes.map(e=>[e.id,e]))
  $('guidePanel').hidden=$('leadLabel').hidden=mode!=='along'
  take=new Take(passage.notes($('hand').value));position=0;click=-1;focusBar=-1;finishAt=0
  for(const el of layout.noteElements.values())el.classList.remove('hit','playing')
  // Guide notes never enter the player's Take or MIDI input.
  const hand=guideHand($('guide').value,$('hand').value)
  guideNotes=mode==='along'&&hand!=='silent'?passage.notes(hand):[]
+ if(assessing)passage.listen(take.notes,{expression:true,pedal:'off'})
  if(mode==='along'){
   if(guideNotes.length)passage.listen(guideNotes,{expression:true,pedal:'off'})
   guideSettings()
@@ -590,6 +601,12 @@ function localSamples(){
  return guideNotes.length&&+$('guideVolume').value?guideNotes:null
 }
 async function start(looping=false){
+ if(!playing&&assessing&&!midi.connectedDevices.length){
+  const before=generation
+  await midi.connect()
+  if(playing||before!==generation||!assessing)return
+  if(!midi.connectedDevices.length){notify('Connect a MIDI piano or choose Play along for touch practice.');return}
+ }
  if(playing){stop();if(started)put('play','▶ Resume');return}
  if(chosen.some(i=>hands.some(h=>a.measures[i][h].some(n=>n.beat<-.001||n.beat+n.duration>a.measures[i].size+.001)))){
   notify('Notes exceed the meter. Review the time signature before playing.');return
@@ -597,7 +614,7 @@ async function start(looping=false){
  if(finishAt||!take)reset()
  if(!take.notes.length){notify('No playable notes for this hand in the selected bars.');return}
  audio.ensureContext();playing=true;put('play','Ⅱ Pause')
- for(const id of ['hand','mode','lo','hi','bpm','loop','labels','lead','guide'])$(id).disabled=true
+ for(const id of ['midiInput','notation','hand','mode','lo','hi','bpm','loop','labels','lead','guide'])$(id).disabled=true
  if(mode==='listen'||guideNotes.length){
   const run=++generation
   preloadAt=position
@@ -659,6 +676,9 @@ function showGrade(g){
  const waiting=mode==='wait'
  $('result').classList.toggle('waitAward',waiting)
  $('levels').replaceChildren()
+ $('technique').replaceChildren()
+ $('technique').hidden=$('performanceRule').hidden=!g.expression
+ if(g.expression)showExpression(g.expression)
  if(waiting)showWaitGrade(g)
  else showAlongGrade(g)
  put('stars','★'.repeat(g.stars))
@@ -669,13 +689,29 @@ function showGrade(g){
  $('result').showModal()
  $('result').scrollTop=0
 }
+function showExpression(report){
+ const panel=$('technique')
+ el(panel,'b',report.percent==null?'No measurable expression marks':'Expression · '+report.percent+'%')
+ if(report.percent==null)el(panel,'p','Stars use notes and rhythm for this take.')
+ for(const {skill,passed,total} of report.groups){
+  const row=el(panel,'div','')
+  el(row,'span',skill);el(row,'strong',passed+' / '+total)
+ }
+ const tips=new Set()
+ for(const m of report.misses){
+  const tip='Bar '+m.bar+' · '+(m.hand==='rh'?'Right':'Left')+' · '+m.tip
+  if(!tips.has(tip))el(panel,'p',tip)
+  tips.add(tip)
+  if(tips.size>=3)break
+ }
+}
 function showAlongGrade(g){
 for(const [i,r] of ranks.entries()){
  const row=el($('levels'),'div','')
  el(row,'b',(ranks.length-i)+'★ '+r.name)
  el(row,'span',(r.accuracy?r.accuracy+'%+':'1+ hit')+' · ≤ '+r.ms+' ms')
 }
- put('takeInfo','PLAY ALONG  ·  BARS '+passage.label+'  ·  '+book.bpm+' BPM')
+ put('takeInfo',(g.expression?'PERFORMANCE':'PLAY ALONG')+'  ·  BARS '+passage.label+'  ·  '+book.bpm+' BPM')
  put('accuracy',g.accuracy+'%')
  put('timing',g.mean===null?'—':g.mean+' ms')
  put('correct',g.hits+'/'+g.total)
@@ -684,7 +720,7 @@ for(const [i,r] of ranks.entries()){
  const target=[]
  if(next&&g.accuracy<next.accuracy)target.push(next.accuracy+'% accuracy')
  if(next&&g.mean>next.ms)target.push('average timing within '+next.ms+' ms')
- put('goal',!g.hits?'Try one hand at a slower tempo. Land one note to earn your first star!':
+ put('goal',g.limited?'Try the expression tips above to unlock more stars.':!g.hits?'Try one hand at a slower tempo. Land one note to earn your first star!':
   !next?'Five stars! Every note was right. Can you do it twice in a row?':
   'Aim for '+target.join(' and ')+' to earn '+next.name+'!')
 }
@@ -695,12 +731,13 @@ function finish(){
  let loopGrade
  if(mode!=='listen'){
   const waiting=mode==='wait'
-  const g=waiting?gradeWait(take):gradeTake(take,book.bpm)
+  const base=waiting?gradeWait(take):gradeTake(take,book.bpm)
+  const g=assessing?performanceGrade(base,assess(take.notes,eventMap,book.bpm,passage.length)):base
   const msg=waiting?g.name+' · '+g.total+' notes · '+g.wrong+' wrong':
-   g.name+' · '+g.accuracy+'% · '+g.hits+'/'+g.total+' notes · '+g.missed+' missed · '+g.wrong+' wrong · '+g.extra+' extra'+(g.mean===null?'':' · '+g.mean+' ms avg')
+   g.name+' · '+g.accuracy+'% · '+g.hits+'/'+g.total+' notes · '+g.missed+' missed · '+g.wrong+' wrong · '+g.extra+' extra'+(g.mean===null?'':' · '+g.mean+' ms avg')+(g.expression?.percent!=null?' · Expression '+g.expression.percent+'%':'')
   if($('loop').checked){
    const badge='★'.repeat(g.stars)+' '+g.name
-   loopGrade=waiting?badge+' · '+g.wrong+' wrong':badge+' · '+g.accuracy+'%'+(g.mean===null?'':' · '+g.mean+' ms')
+   loopGrade=waiting?badge+' · '+g.wrong+' wrong':badge+' · '+g.accuracy+'%'+(g.mean===null?'':' · '+g.mean+' ms')+(g.expression?.percent!=null?' · Expression '+g.expression.percent+'%':'')
   }else showGrade(g)
   put('stats',msg);put('prompt','Take complete')
   const tempo=waiting?'':' · '+book.bpm+' bpm'
@@ -767,15 +804,22 @@ function tick(now){
  }
  raf=requestAnimationFrame(tick)
 }
-function press(midi,touch=false){
+function inputBeat(timestamp){
+ const now=performance.now()
+ const at=timestamp>0&&timestamp<=now+1&&now-timestamp<1000?timestamp:now
+ return position+(at-last)*book.bpm/60000
+}
+function press(midi,touch=false,velocity,timestamp){
+ if(touch&&assessing&&playing)return
  if(view!=='studio')return
  const k=keys.get(midi)
  if(!k)return
  if(touch)previewKey(midi)
  k.classList.add('down')
  if(!playing||preparing||counting||mode==='listen'||(mode==='along'&&!started))return
- const beat=mode==='along'?position+Math.max(0,performance.now()-last)*book.bpm/60000:position
+ const beat=mode==='along'?inputBeat(timestamp):position
  const match=take.press(midi,beat,mode==='wait'?null:playWindowMs*book.bpm/60000)
+ if(assessing)capture.strike(midi,match,beat,velocity)
  if(!match)k.classList.add('wrong')
  else for(const id of match.ids)layout.noteElements.get(id)?.classList.add('hit')
  feedback()
@@ -797,10 +841,28 @@ for(let i=21,w=0;i<=108;i++){
  k.onlostpointercapture=()=>release(i)
  k.onclick=e=>{if(!e.detail){press(i,true);release(i)}}
 }
-const midi=new MidiEngine({onNoteOn:n=>press(n),onNoteOff:release,onStatusChange:s=>{put('device',s.message);refreshSound()}})
+let lastPort
+const midi=new MidiEngine({onNoteOn:(n,v,t)=>press(n,false,v,t),onNoteOff:(n,t)=>{
+ if(assessing&&playing&&!counting&&!preparing)capture.lift(n,inputBeat(t))
+ release(n)
+},onStatusChange:s=>{
+ const pick=$('midiInput')
+ pick.replaceChildren(...(s.ports||[]).map(p=>new Option(p.name||'Piano',p.id)))
+ pick.hidden=pick.options.length<2
+ pick.value=s.current?.id||''
+ if(assessing&&(playing||started)&&lastPort!==pick.value){reset();notify('Piano input changed. Start a fresh take.')}
+ lastPort=pick.value
+ put('device',s.message);refreshSound()
+}})
+$('midiInput').onchange=()=>midi.selectInput($('midiInput').value)
 const refreshSound=setupSound(audio,midi,()=>{if(playing)start()})
 midi.onFailure=()=>{put('soundLabel','Local');notify('MIDI output unavailable. Playing on this device.')}
 window.addEventListener('pagehide',stop)
+try{if(localStorage.getItem('pa-notation')==='sheet')$('notation').value='sheet'}catch{}
+$('notation').onchange=()=>{
+ try{localStorage.setItem('pa-notation',$('notation').value)}catch{}
+ draw();focusBar=-1;seek()
+}
 $('midi').onclick=()=>midi.connect()
 document.addEventListener('keydown',e=>{
  if(e.code!=='Space'||view!=='studio'||document.querySelector('dialog[open]')||e.altKey||e.metaKey||e.ctrlKey||e.target.isContentEditable)return

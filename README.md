@@ -57,3 +57,15 @@ Remove a link from either endpoint. Undo and redo work for both markings. Export
 Studio draws staccato, staccatissimo, tenuto, accent, marcato (strong-accent) and fermatas. In Review, open **How to play the markings** for playing tips. Use **Marks** on a note or **Chord marks** on a chord to add or remove markings. Rest editing is limited to fermatas. Chord marks apply within a single hand, voice, onset and staff. Previous MusicXML can be opened directly. Corrections support undo, redo and MusicXML export.
 
 Expressive Listen uses approximate teaching defaults. Staccato plays 42% of the written duration and staccatissimo plays 24%. Tenuto holds the full value. Accent and marcato add 0.12 and 0.22 to normalised attack strength, capped at 1. Fermatas stretch the Listen clock by 1.55×. Pedal can sustain detached notes. Turn pedal off to hear the releases clearly. Tied chains keep their full duration. Play Along guide notes use articulation with a steady practice clock. Key-release timing and dynamics are not graded.
+
+### Sheet Music View
+
+Switch Learning View to Sheet Music View in the Studio toolbar. The preference stays in this browser. Turn off Note names for conventional reading. The colour of each hand, practice selection, playhead and keyboard targets are shared. Sheet Music View groups short notes by voice, uses MusicXML beams when available and estimates groups by pulse otherwise. It shows supplied fingerings, text, dynamics, hairpins and pedal lines. No missing fingerings are inferred. The layout is responsive and simplified. Check the PDF for exact engraving, especially cross-staff beams, tuplets or crowded directions.
+
+### Performance · MIDI
+
+Use Connect MIDI and choose one input if several appear. Use a single piano voice and normal touch sensitivity. Output can be selected independently in Sound. Wait for notes and Play along retain the previous scoring. Performance uses the Play along clock and requires MIDI. Start with a few bars, one hand, count-in enabled and the accompaniment set to Silent.
+
+Physical key releases measure articulation independently of sustain. Release by 68% of the written duration for staccato, 45% for staccatissimo, or 85% for combined tenuto and staccato. Hold at least 83% for tenuto or 85% without a restrike for a tie. Legato checks for a smooth handover between adjacent different keys in a slur. Repeated pitches and interrupted releases are excluded from that check. Fermata length is demonstrated in Expressive Listen and is not graded in steady-tempo practice.
+
+A normal accent aims for at least 5 MIDI velocity steps above nearby unaccented notes of the same hand, marcato 10. Dynamic contrast requires two unaccented samples at each contrasting level in the same hand and a median difference of 5. These are teaching defaults. A fixed velocity setting prevents meaningful touch feedback. Timing and accuracy set the initial star grade. The fraction of passed expression checks caps this at five stars from 90%, four from 75%, three from 60%, two from 40%, otherwise one. A zero-star note score stays zero. When no checks apply, only note and timing scores count.

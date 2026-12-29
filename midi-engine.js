@@ -39,21 +39,30 @@ export class MidiEngine {
     }
   }
 
+  selectInput(id){
+    this.inputId=id
+    this._bindInputs()
+  }
+
   _bindInputs() {
     if (!this.access) return;
     const devices = [];
+    const ports=[...this.access.inputs.values()].filter(p=>p.state==='connected')
+    const current=ports.find(p=>p.id===this.inputId)||ports[0]
+    this.inputId=current?.id
     for (const input of this.access.inputs.values()) {
+      input.onmidimessage=null
       if (input.state === 'connected') {
         devices.push(input.name || 'MIDI Keyboard');
-        input.onmidimessage = (msg) => this._handleMessage(msg);
+        if(input===current)input.onmidimessage = (msg) => this._handleMessage(msg);
       }
     }
     this.connectedDevices = devices;
     this.onStatusChange({
       connected: devices.length > 0,
-      devices,
+      devices,ports,current,
       message: devices.length > 0
-        ? `Connected: ${devices[0]}`
+        ? `Connected: ${current.name||devices[0]}`
         : 'MIDI ready — plug in a USB or Bluetooth keyboard',
     });
   }
@@ -87,10 +96,10 @@ export class MidiEngine {
     const cmd = status & 0xf0;
     if (cmd === 0x90 && data2 > 0) {
       // Note On
-      this.onNoteOn(data1, data2 / 127);
+      this.onNoteOn(data1, data2 / 127, event.timeStamp);
     } else if (cmd === 0x80 || (cmd === 0x90 && data2 === 0)) {
       // Note Off
-      this.onNoteOff(data1);
+      this.onNoteOff(data1, event.timeStamp);
     }
   }
 }

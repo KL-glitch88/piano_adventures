@@ -221,3 +221,8 @@ body.reading :is(header,#work>.heading,#notice,.keys){display:none}
 .review-note select{width:100%;min-width:0;font-weight:700}
 .review-note .mark-menu{width:100%;max-width:116px;font-size:12px;padding:5px;color:#34445c;background:#f6f8fd}
 .review-note .mark-label{max-width:116px;color:#754412;letter-spacing:0;font-weight:700}
+#notation,#midiInput{font-size:13px;padding:5px 8px;max-width:100%}
+#performanceHint{font-size:13px;color:#155e59}
+#technique{margin-top:12px;border-radius:12px;padding:12px 16px;background:#eef8f5;text-align:left;color:#194d49}
+#technique div{display:flex;justify-content:space-between;font-size:14px;margin-top:4px}
+#technique p{font-size:14px;margin:6px 0 0}

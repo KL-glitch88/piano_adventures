@@ -43,7 +43,7 @@ export function setupSound(audio,midi,pause){
   select.replaceChildren(new Option('Automatic','auto'),new Option('This device','local'))
   for(const port of ports)select.add(new Option(port.name||'MIDI output',port.id))
   if(![...select.options].some(o=>o.value===settings.out))select.add(new Option('Disconnected MIDI',settings.out))
-  const target=settings.out==='auto'?(ports.find(p=>/kawai|es[ -]?920/i.test(p.name))||(ports.length===1?ports[0]:null)):ports.find(p=>p.id===settings.out)
+  const target=settings.out==='auto'?(ports.find(p=>p.name===midi.access?.inputs?.get(midi.inputId)?.name)||(ports.length===1?ports[0]:null)):ports.find(p=>p.id===settings.out)
   if(midi.port!==target){midi.panic();midi.port=target}
   sync()
  }

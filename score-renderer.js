@@ -1,3 +1,4 @@
+import {depth,engrave,details} from './sheet.js'
 import {markings} from './articulations.js'
 import {barAt} from './meter.js'
 import {clefs} from './clefs.js'
@@ -90,6 +91,7 @@ export function staffBounds(measure){
  */
 export function renderScore(svgEl, piece, options = {}) {
   const {
+    printed=false,
     showLabels = true,
     showRH = true,
     showLH = true,
@@ -114,7 +116,8 @@ export function renderScore(svgEl, piece, options = {}) {
     const extra=34*new Set((measure.changes||[]).map(c=>c.beat)).size
     const budget=width-124-(KEY_SIGNATURES[key]?.accidentals.length||0)*11
     const dense=[...measure.rh,...measure.lh].some(e=>e.duration<1)
-    const needed=extra+(i&&changed(i)?meterWidth(i):0)+Math.max(148,34+measure.size*(dense?72:43))
+    const spacing=printed?Math.max(...[measure.rh,measure.lh].map(es=>new Set(es.map(e=>e.beat)).size))*26+42:0
+    const needed=extra+(i&&changed(i)?meterWidth(i):0)+Math.max(spacing,148,34+measure.size*(dense?72:43))
     if (!last || last.count === measuresPerSystem || last.key !== key || last.used+needed>budget) {
       systems.push({start: i, count: 1, key,used:needed});
     } else {last.count++;last.used+=needed}
@@ -134,6 +137,11 @@ export function renderScore(svgEl, piece, options = {}) {
       b.top=Math.min(b.top,-18-pad)
       b.bottom=Math.max(b.bottom,SYSTEM_HEIGHT+18+pad)
     }
+  }
+  const gap=printed?128:GRAND_GAP
+  if(printed)for(const b of bounds){
+    b.top=Math.min(b.top,-86)
+    b.bottom=Math.max(b.bottom+gap-GRAND_GAP,STAFF_HEIGHT+gap+120)
   }
   let totalHeight=TOP_PADDING
   for(const row of systems){
@@ -172,7 +180,7 @@ export function renderScore(svgEl, piece, options = {}) {
 
   for (let sysIdx = 0; sysIdx < numSystems; sysIdx++) {
     const trebleTopY = systems[sysIdx].top;
-    const bassTopY = trebleTopY + STAFF_HEIGHT + GRAND_GAP;
+    const bassTopY = trebleTopY + STAFF_HEIGHT + gap;
     const {start:sysStartMeasure, count:sysMeasureCount, key} = systems[sysIdx];
     const keyInfo = KEY_SIGNATURES[key] || KEY_SIGNATURES.C;
     const numAccidentals = keyInfo.accidentals.length;
@@ -406,7 +414,7 @@ export function renderScore(svgEl, piece, options = {}) {
             const stemUp=written==='up'||(written!=='down'&&(Math.min(...chordYs)+Math.max(...chordYs))/2>middleLineY)
             const isOpen = dur >= 2;
             const isWhole = dur >= 3.9;
-            const isDotted = Math.abs(dur - 3) < 0.05 || Math.abs(dur - 1.5) < 0.05;
+            const isDotted = printed?!!ev.node.querySelector("dot"):Math.abs(dur - 3) < 0.05 || Math.abs(dur - 1.5) < 0.05;
             const isEighth = dur <= 0.6;
 
             anchors.set(ev,{x:nx,y:avgY,staffTopY,stemUp,fill,sys:sysIdx,whole:isWhole})
@@ -417,7 +425,7 @@ export function renderScore(svgEl, piece, options = {}) {
             });
 
             // Stem (for non-whole notes)
-            if (!isWhole && ev===chord[0]) {
+            if (!isWhole && ev===chord[0] && !(printed&&depth(ev))) {
               const topNoteY = Math.min(...chordYs);
               const botNoteY = Math.max(...chordYs);
               const stemX = stemUp ? nx + 5.8 : nx - 5.8;
@@ -499,7 +507,12 @@ export function renderScore(svgEl, piece, options = {}) {
     svgEl.appendChild(sysGroup);
   }
 
+  if(printed)engrave(svgEl,piece,anchors,layout)
   drawMarkings(anchors,layout)
+  if(printed)details(svgEl,piece,anchors,layout,at=>{
+   const m=layout.measures[barAt(layout.measures,at)]
+   return {i:m.systemIndex,x:xAt(m,at-m.at)}
+  })
   drawCurves(svgEl,piece.curves||[],anchors,layout)
   return layout;
 }
@@ -589,7 +602,7 @@ function drawCurves(svg,curves,anchors,layout){
   const sign=c.side?(c.side==='above'?-1:1):tie?(a.stemUp?1:-1):(c.from.staff==='rh'?-1:1)
   const edge=p=>{
    const base=p.y+sign*(tie?6:!p.whole&&p.stemUp===(sign<0)?34:10)
-   const mark=p[sign<0?'above':'below']
+   const mark=p[sign<0?'above':'below']??(p.stemUp===(sign<0)?p.stemEnd:null)
    return !tie&&mark!=null?sign*Math.max(sign*mark,sign*base):base
   }
   for(let i=a.sys;i<=b.sys;i++){

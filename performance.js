@@ -69,11 +69,13 @@ export function performancePlan(score,notes,settings,end){
   while(r-l>1){const m=(l+r)>>1;if(grid[m]<=y)l=m;else r=m}
   return (l+(y-grid[l])/(grid[r]-grid[l]))/resolution
  }
+ const firstDynamic=marks.find(m=>m.level||m.ramp)?.at??Infinity
  let j=0
  for(const n of notes){
   while(levels[j+1]?.at<=n.at)j++
   const d=levels[j],e=events.get(n.ids[0])||{}
   const v=d.until>n.at&&d.from<n.at?d.value+(d.target-d.value)*(n.at-d.from)/(d.until-d.from):d.value
+  n.dynamic=n.at<firstDynamic?null:v
   n.velocity=expressive?Math.min(1,v+(e.gain||0)):.61
   const gate=n.ids.length>1?1:expressive?(e.gate??.95):1
   const join=expressive&&events.get(n.ids.at(-1))?.join
