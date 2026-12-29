@@ -226,3 +226,5 @@ body.reading :is(header,#work>.heading,#notice,.keys){display:none}
 #technique{margin-top:12px;border-radius:12px;padding:12px 16px;background:#eef8f5;text-align:left;color:#194d49}
 #technique div{display:flex;justify-content:space-between;font-size:14px;margin-top:4px}
 #technique p{font-size:14px;margin:6px 0 0}
+
+#scoreTools #reset{min-width:42px;min-height:36px;font-size:22px;line-height:1}

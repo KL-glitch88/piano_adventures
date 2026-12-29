@@ -440,8 +440,8 @@ function expandMusic(expand){
  document.body.classList.toggle('reading',expand)
  $('expandScore').setAttribute('aria-pressed',String(expand))
  put('expandScore',expand?'Close':'Expand')
- if(expand)$('scoreTools').append($('play'))
- else playHome.after($('play'))
+ if(expand)$('scoreTools').append($('reset'),$('play'))
+ else playHome.after($('play'),$('reset'))
  resizeMusic()
  if(!expand){
   if(readingOrigin.width===window.innerWidth)window.scrollTo(0,readingOrigin.y)
