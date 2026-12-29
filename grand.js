@@ -13,8 +13,9 @@ export class Grand {
   const task=(async()=>{
    const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),10000)
    try{
-    const cache=await window.caches?.open('pa-salamander-1').catch(()=>null)
+    const cache=l===8&&navigator.serviceWorker?.controller?null:await window.caches?.open('pa-salamander-1').catch(()=>null)
     let res=await cache?.match(key).catch(()=>null)
+    if(!res&&l!==8&&navigator.onLine===false)return
     const fresh=!res
     if(!res)res=await fetch(key,{signal:controller.signal,credentials:'omit',referrerPolicy:'no-referrer'})
     if(!res.ok)throw Error(res.status)

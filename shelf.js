@@ -1,3 +1,4 @@
+import {sharePiece} from './sharing.js'
 import {fields,details,matches,multi,split,clean,fold,statuses,metadata,parseCatalogue,suggestion} from './catalogue.js'
 import {readScore} from './score.js'
 import {renderScore} from './score-renderer.js'
@@ -148,6 +149,7 @@ export function makeShelf({list,save,open,history,versions,remove,notify}){
    button(actions,'Details',()=>edit([b]))
    button(actions,'History',()=>history(b))
    button(actions,'Review',()=>open(b,'review'))
+   button(actions,'Share',()=>sharePiece(b))
    if(b.versions?.length)button(actions,'Versions',()=>versions(b))
    if(b.id!=='demo')button(actions,'Remove',()=>remove(b))
   }

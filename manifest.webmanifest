@@ -7,6 +7,16 @@
   "display": "standalone",
   "background_color": "#edf1ef",
   "theme_color": "#172f3d",
+  "share_target": {
+    "action": "./receive",
+    "method": "POST",
+    "enctype": "multipart/form-data",
+    "params": {"files":[{"name":"files","accept":[
+      "application/zip","application/x-zip-compressed","application/vnd.recordare.musicxml",
+      "application/vnd.recordare.musicxml+xml","application/xml","text/xml","application/json",
+      "application/pdf",".zip",".musicxml",".mxl",".xml",".json",".pdf"
+    ]}]}
+  },
   "icons": [
     {"src":"piano-192.png","sizes":"192x192","type":"image/png"},
     {"src":"piano-512.png","sizes":"512x512","type":"image/png"},

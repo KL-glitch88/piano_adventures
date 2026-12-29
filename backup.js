@@ -67,7 +67,7 @@ function validatePrefs(data){
   }
  }
 }
-export async function createBackup(books,progress){
+function zipWriter(){
  const entries=[],parts=[]
  let offset=0
  async function add(name,blob){
@@ -76,6 +76,15 @@ export async function createBackup(books,progress){
   parts.push(h,blob);entries.push(header(name,blob.size,sum,offset,true))
   offset+=h.byteLength+blob.size
  }
+ return {add,finish:()=>new Blob([...parts,footer(entries,offset)],{type:'application/zip'})}
+}
+export async function pieceZip(files){
+ const {add,finish}=zipWriter()
+ for(const [name,blob] of files)await add(name,blob)
+ return finish()
+}
+export async function createBackup(books,progress){
+ const {add,finish}=zipWriter()
  const json=x=>new Blob([JSON.stringify(x)])
  await add('library.json',json({format,created:new Date().toISOString(),count:books.length,settings:preferences()}))
  for(const [i,item] of books.entries()){
@@ -95,7 +104,7 @@ export async function createBackup(books,progress){
   await add('pieces/'+i+'/score.json',json(data))
   for(const [j,pdf] of files.entries())await add('pieces/'+i+'/'+(j+1)+'.pdf',pdf)
  }
- return new Blob([...parts,footer(entries,offset)],{type:'application/zip'})
+ return finish()
 }
 const same=(a,b)=>a.length===b.length&&a.every((x,i)=>x===b[i])
 export async function readBackup(file,progress){

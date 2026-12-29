@@ -62,6 +62,8 @@
 </section></section>
 <section id="shelf" hidden><div class="heading"><div><small>LOCAL COLLECTION</small><h1>Music library</h1>Stored in this browser. Back up before clearing site data.</div>
 <div class="row"><button id="backupBtn">Back up library</button><button id="restoreBtn">Restore backup</button><input hidden id="restoreFile" type="file" accept=".zip"></div></div>
+<div class="row"><span role="status" id="offlineState">Checking offline access…</span>
+<button hidden id="retryOffline">Retry download</button><button hidden class="primary" id="applyUpdate">Update and reload</button></div>
 <div class="shelfTools card">
  <div class="searchBar"><input type="search" id="findPiece" aria-label="Search music" placeholder="Search music, books, grades, tags…">
  <select id="shelfSort" aria-label="Sort pieces"><option value="title">Title</option><option value="grade">Grade</option><option value="book">Book</option><option value="composer">Composer</option><option value="added">Recently added</option><option value="last">Last practised</option><option value="best">Best accuracy</option></select>
@@ -168,10 +170,17 @@
 <label>Raw PDF pages <select id="pdfLayout"><option value="auto">Auto (scanner metadata)</option><option value="full">Full PDF including covers</option><option value="subset">Selected pages only</option></select></label>
 <p role="alert" id="error"></p>
 <div class="row"><button type="button" id="cancel">Cancel</button><button class="primary" id="submit">Import locally</button></div></form></dialog>
+<dialog id="shareBox" aria-labelledby="shareTitle">
+<small>SHARE A PIECE</small><h2 id="shareTitle"></h2>
+<p>Includes the current score, catalogue details and review information. Practice history, settings, tags and personal notes stay here.</p>
+<label id="pdfOption"><input type="checkbox" id="sharePdf"> Include original PDF</label>
+<p role="status" id="shareInfo"></p>
+<div class="row"><button id="closeShare">Close</button><button id="savePiece">Download ZIP</button><button class="primary" id="sendPiece">Share ZIP</button></div></dialog>
 <dialog id="soundBox" aria-labelledby="soundTitle"></dialog><dialog id="installHelp" aria-labelledby="installTitle">
 <img width="60" height="60" src="piano-180.png" alt="">
 <h2 id="installTitle">Install Piano Adventures</h2>
 <p><strong>Android</strong> · Open in Chrome, tap ⋮ and choose <b>Add to Home screen</b> or <b>Install app</b>. Confirm when prompted.</p>
+<p>Open Music library and wait for Offline ready before disconnecting. On Android, use Send a copy in Drive and select Piano Adventures. If unavailable, download the file and import it here.</p>
 <p><strong>iPhone or iPad</strong> · Open in Safari, tap <b>Share</b>, then <b>Add to Home Screen</b>. If offered, enable <b>Open as Web App</b>. Tap <b>Add</b>.</p>
 <p><strong>Computer</strong> · Look for the install icon in the address bar of Chrome or Edge.</p>
 <form method="dialog"><button class="primary">Close</button></form></dialog>

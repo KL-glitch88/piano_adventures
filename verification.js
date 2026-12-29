@@ -11,7 +11,7 @@ export async function bundle(files){
  for(const [path,entry] of items){
   if(path.startsWith('__MACOSX/'))continue
   const name=path.split('/').pop(),key=name.toLowerCase()
-  if(!/^(verified|combined-(homr|legato))\.(musicxml|json)$|^original\.pdf$|^differences\.json$/i.test(name))continue
+  if(!/^(verified|piece|combined-(homr|legato))\.(musicxml|json)$|^original\.pdf$|^differences\.json$/i.test(name))continue
   if(names.has(key))throw Error('Duplicate score files in ZIP. Choose a separate ZIP for each piece.')
   names.add(key)
   const data=await unpack(entry,key==='original.pdf'?128*1024*1024:16*1024*1024)
@@ -32,7 +32,8 @@ export function pdfPages(pages,selection,layout='auto'){
 }
 export async function validateReview(meta,score,file){
  const fail=reason=>{throw Error('Review import: '+reason)}
- if(meta.format!=='piano-adventures/1'||!['verified','partial'].includes(meta.status))fail('unsupported report format or status.')
+ const shared=meta.format==='piano-adventures/piece-1'&&['edited','unverified'].includes(meta.status)
+ if(!shared&&(meta.format!=='piano-adventures/1'||!['verified','partial'].includes(meta.status)))fail('unsupported report format or status.')
  const meters=score.meters||[score.timeSignature]
  if(meta.title!==score.title||meta.measures_by_part?.length!==1||meta.measures_by_part[0]!==score.measures.length||
     !Array.isArray(meta.meters)||meta.meters.length!==meters.length||!meters.every(m=>meta.meters.includes(m))||meta.pitched_notes!==score.doc.querySelectorAll('note > pitch').length)fail('title, meter or counts differ from the score.')
@@ -49,6 +50,7 @@ export async function validateReview(meta,score,file){
  if(n!==score.measures.length+1)fail('incomplete page map.')
  if(!Array.isArray(meta.changes)||!meta.changes.every(c=>typeof c==='string')||
    !Array.isArray(meta.unresolved)||!meta.unresolved.every(c=>Number.isInteger(c.bar)&&c.bar>0&&c.bar<n&&typeof c.message==='string'&&c.message.trim()))fail('invalid change or open-item list.')
+ if(shared)return null
  return {status:meta.unresolved.length||score.issues.length?'partial':meta.status,changes:meta.changes,unresolved:meta.unresolved}
 }
 export function label(entry){

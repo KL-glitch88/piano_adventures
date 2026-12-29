@@ -15,6 +15,7 @@ import {MidiEngine} from './midi-engine.js'
 import {AudioEngine} from './audio-engine.js'
 import {midiToPitch,parsePitch} from './music-utils.js'
 import {extractXmlFromMxl} from './mxl.js'
+import {setupOffline} from './offline.js'
 import {bundle,validateReview,label,pdfPages} from './verification.js'
 const $=id=>document.getElementById(id), put=(id,t)=>$(id).textContent=t
 function el(parent,tag,t,fn){
@@ -148,6 +149,10 @@ async function parsePiece(inputs){
   const item={id:crypto.randomUUID(),xml:first.xml,alt:second?.xml,primary:report?'Reviewed score':first.engine,secondary:second?.engine,
    title:p.title,bpm:p.bpm||second?.p.bpm||80,pdf:pdfs[0],pages:meta?.pages||map?.pages,seen:[],history:[],report,original: first.xml}
   if(!meta)item.pages=pdfPages(item.pages,selection,$('pdfLayout').value)
+  if(meta?.format==='piano-adventures/piece-1'){
+   item.primary='Shared score'
+   item.edited=meta.status==='edited'
+  }
   item.library=metadata(meta?.library)
   item.composer=p.composer||second?.p.composer||''
   item.filename=inputs[0].name
@@ -1054,3 +1059,4 @@ try{
 }catch{notify('Local storage unavailable. Export changes before leaving.')}
 if(!books.some(x=>x.id==='demo'))books.push(demo)
 openBook(books.find(x=>x.id!=='demo')||books[0])
+setupOffline(notify)
