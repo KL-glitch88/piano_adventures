@@ -44,16 +44,20 @@ export function sharePiece(b){
  $('pdfOption').hidden=!b.pdf
  pdf.checked=false
  let file,version=0
+ function showShare(available){
+  send.hidden=!available
+  save.classList.toggle('primary',!available)
+ }
  async function prepare(){
   const current=++version
-  save.disabled=true;send.hidden=true
+  save.disabled=true;showShare(false)
   info.textContent='Preparing ZIP…'
   try{
    const result=await makePieceFile(b,pdf.checked)
    if(current!==version)return
    file=result
    save.disabled=false
-   send.hidden=!(navigator.share&&navigator.canShare?.({files:[file]}))
+   showShare(navigator.share&&navigator.canShare?.({files:[file]}))
    info.textContent=label(b)+' · '+file.name+' · '+Math.ceil(file.size/1024)+' KB'+(send.hidden?' · Download to share from Files.':'')
   }catch(err){if(current===version)info.textContent=err.message}
  }

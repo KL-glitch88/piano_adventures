@@ -16,7 +16,7 @@ const server=http.createServer((req,res)=>{
  const types={'.js':'text/javascript','.css':'text/css','.html':'text/html','.webmanifest':'application/manifest+json'}
  res.setHeader('Content-Type',types[path.extname(name)]||'application/octet-stream')
  let data=fs.readFileSync(name)
- if(update&&name==='worker.js')data=data.toString().replace('share-1','share-2')
+ if(update&&name==='worker.js')data=data.toString().replace(/const release='[^']+'/, "const release='test-update'")
  res.end(data)
 })
 await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve))
@@ -47,7 +47,10 @@ try{
   return audio.duration>0&&document.fonts.check('16px Bravura')
  }),true)
  await page.click('#library')
+ await page.evaluate(()=>{navigator.canShare=()=>false})
  await page.getByRole('button',{name:'Share',exact:true}).first().click()
+ await page.waitForSelector('#savePiece.primary:enabled')
+ assert.equal(await page.isHidden('#sendPiece'),true)
  const downloading=page.waitForEvent('download')
  await page.click('#savePiece')
  assert.ok(fs.statSync(await (await downloading).path()).size>100)
@@ -58,6 +61,8 @@ try{
  })
  await page.getByRole('button',{name:'Share',exact:true}).first().click()
  await page.click('#sendPiece')
+ assert.equal(await page.locator('#savePiece.primary').count(),0)
+ assert.equal(await page.isVisible('#sendPiece.primary'),true)
  assert.match(await page.evaluate(()=>window.sent),/\.zip$/)
  await page.click('#closeShare')
  async function post(kind){
@@ -129,7 +134,7 @@ try{
  await page.click('#applyUpdate')
  await reload
  await ready()
- await page.waitForFunction(async()=> (await caches.keys()).some(x=>x.endsWith('share-2')))
+ await page.waitForFunction(async()=> (await caches.keys()).some(x=>x.endsWith('test-update')))
  assert.deepEqual(errors,[])
  console.log('Offline launch, audio, sharing, privacy, bulk, restore, catalogue and update passed')
 }catch(e){
