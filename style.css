@@ -316,3 +316,56 @@ body.reading :is(header,#work>.heading,#notice,.keys){display:none}
 #modal input[type=file]{max-width:100%}
 .book{overflow-wrap:anywhere}
 @media(max-width:480px){#modal{padding:16px}#shelf .heading .row{gap:6px}#shelf .heading button{padding:8px}}
+
+/* Local collection */
+.shelfTools{padding:16px;margin-bottom:18px}
+.searchBar,#shelfTabs,.manageShelf,#resumeShelf,.shelfHead,.shelfActions,.shelfBadges{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.searchBar input{flex:1;min-width:200px;font-size:16px;background:#f6faf9;padding:11px 14px}
+#shelfTabs,.manageShelf{margin-top:12px}
+#shelfTabs button,.manageShelf button,.shelfActions button,.shelfHead button,#resumeShelf button{font-size:13px;padding:7px 10px}
+#shelfTabs button{border-radius:25px}
+#shelf [aria-pressed=true]{background:var(--teal);color:white;border-color:var(--teal)}
+#shelfFilters,.metaGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(180px,100%),1fr));gap:10px;margin-top:12px}
+#shelfFilters select,.metaGrid input,.metaGrid textarea{width:100%;min-width:0}
+#shelfCount{margin-left:auto;font-size:13px;color:var(--muted)}
+#shelf input[type=checkbox],#organise input[type=checkbox]{width:18px;height:18px;accent-color:var(--teal)}
+#resumeShelf:not(:empty){margin:16px 0 20px}
+#resumeShelf button{max-width:100%;overflow-wrap:anywhere}
+#books .book{padding:14px;display:flex;flex-direction:column;gap:12px;min-width:0}
+.shelfHead .gradeChip{margin-right:auto;color:var(--teal);font-weight:650;font-size:13px}
+.shelfHead button:last-child{font-size:21px;line-height:1;padding:6px 9px}
+.shelfHead button:last-child[aria-pressed=true]{color:#805310;background:#fff0c9;border-color:#e9c266}
+.scoreTile{height:112px;overflow:hidden;background:#fcfaf4;border-radius:8px}
+.scoreTile svg{display:block;width:100%;height:100%;pointer-events:none}
+.shelfInfo{flex:1;min-width:0}
+.shelfInfo h3{font:24px/1.2 Georgia,serif;margin:0}
+.shelfInfo p,.byline{margin:5px 0;color:var(--muted);font-size:13px}
+.shelfBadges{gap:5px;margin:8px 0}
+.shelfBadges span{border-radius:6px;padding:2px 7px;font-size:12px;background:#edf2f6}
+.shelfBadges span:first-child{background:#e1f4eb;color:#10584e}
+.shelfActions{gap:6px;border-top:1px solid var(--line);padding-top:12px}
+#books.compact{grid-template-columns:1fr;gap:8px}
+#books.compact .book{border-top:1px solid var(--line);border-left:4px solid var(--teal);padding:10px 14px}
+.compact .shelfInfo h3{font-size:20px}
+#organise{padding:0;max-height:94dvh;overflow:auto;width:min(720px,96%)}
+#organise .historyBody{padding-top:10px}
+.metaGrid label{display:block;min-width:0;font-size:13px;color:var(--teal)}
+.metaGrid input,.metaGrid textarea{display:block;margin-top:4px;color:var(--ink);cursor:text}
+.metaGrid textarea{font:inherit;border:1px solid var(--line);border-radius:8px;padding:7px;min-height:68px}
+.metaGrid label:last-child{grid-column:1/-1}
+.catalogueLine{padding:10px 0;border-top:1px solid var(--line);font-size:14px;flex-wrap:nowrap}
+.catalogueLine input{flex:none}
+#pinSwitch{max-width:min(170px,62vw)}
+#organiseError{color:#8b310e}
+@media(min-width:900px){
+ #books.compact .book{display:grid;grid-template-columns:190px 1fr minmax(200px,30%);align-items:center}
+ .compact .shelfActions{border:0;padding:0;justify-content:end}
+}
+@media(max-width:600px){
+ .searchBar input{flex-basis:100%}
+ .searchBar select{flex:1;min-width:0}
+ .shelfTools{padding:10px}
+ .manageShelf,.manageShelf label{font-size:13px;gap:5px}
+ .metaGrid input,.metaGrid textarea{font-size:16px}
+ #shelfTabs button{padding:6px 8px}
+}

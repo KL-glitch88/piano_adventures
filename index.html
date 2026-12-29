@@ -15,7 +15,7 @@
 <main class="wrap">
 <section id="work">
 <div class="heading"><div><small id="kicker"></small> <span id="status" class="badge"></span><h1 id="title"></h1><div id="subtitle"></div></div>
-<div class="row"><button id="progressBtn">History</button><button id="pdf" hidden>Original PDF ↗</button><button id="download">↓ MusicXML</button></div></div>
+<div class="row"><select hidden id="pinSwitch" aria-label="Switch pinned piece"></select><button id="progressBtn">History</button><button id="pdf" hidden>Original PDF ↗</button><button id="download">↓ MusicXML</button></div></div>
 <div id="notice" hidden></div>
 <section id="practice">
 <div class="controls card row">
@@ -61,7 +61,22 @@
 <div class="cols"><aside class="card" id="queue"></aside><div><div id="compare" class="card"></div><div id="source"></div></div></div>
 </section></section>
 <section id="shelf" hidden><div class="heading"><div><small>LOCAL COLLECTION</small><h1>Music library</h1>Stored in this browser. Back up before clearing site data.</div>
-<div class="row"><button id="backupBtn">Back up library</button><button id="restoreBtn">Restore backup</button><input hidden id="restoreFile" type="file" accept=".zip"></div></div><div id="books"></div></section>
+<div class="row"><button id="backupBtn">Back up library</button><button id="restoreBtn">Restore backup</button><input hidden id="restoreFile" type="file" accept=".zip"></div></div>
+<div class="shelfTools card">
+ <div class="searchBar"><input type="search" id="findPiece" aria-label="Search music" placeholder="Search music, books, grades, tags…">
+ <select id="shelfSort" aria-label="Sort pieces"><option value="title">Title</option><option value="grade">Grade</option><option value="book">Book</option><option value="composer">Composer</option><option value="added">Recently added</option><option value="last">Last practised</option><option value="best">Best accuracy</option></select>
+ <button id="shelfView">List view</button></div>
+ <div id="shelfTabs"></div>
+ <details><summary id="filterLabel">Filters</summary><div id="shelfFilters"></div></details>
+ <div class="manageShelf"><label><input id="selectShown" type="checkbox"> Select shown</label><button id="bulkEdit">Edit selected</button><button id="unselect" hidden>Unselect</button><button id="resetShelf">Clear filters</button><button id="catalogueBtn" title="Choose a Piano Adventures catalogue JSON to fill missing details">Import catalogue</button><input id="catalogueFile" hidden type="file" accept=".json"><span id="shelfCount" aria-live="polite"></span></div>
+</div>
+<div id="resumeShelf"></div>
+<div id="books"></div></section>
+<dialog id="organise" aria-labelledby="organiseTitle">
+ <div class="historyTop"><strong id="organiseTitle"></strong><button id="organiseClose">Cancel</button></div>
+ <div class="historyBody" id="organiseBody"></div>
+ <div class="transferBottom"><span role="alert" id="organiseError"></span> <button id="organiseSave" class="primary">Save changes</button></div>
+</dialog>
 </main>
 <dialog id="barPicker" aria-labelledby="pickTitle">
  <small>PRACTICE STUDIO</small>

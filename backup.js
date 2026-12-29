@@ -3,7 +3,7 @@ import {readScore} from './score.js'
 // Standard STORE ZIP. Keep PDF blobs separate so large archives never need
 // a single in-memory ArrayBuffer. Only accept this app's own backup layout.
 const format='piano-adventures/library-1'
-const prefs=['pa-sound-1','pa-guide-1','pa-notation','pa-sheet-landscape','pa-sheet-portrait']
+const prefs=['pa-sound-1','pa-guide-1','pa-notation','pa-sheet-landscape','pa-sheet-portrait','pa-catalogue-1']
 const enc=new TextEncoder()
 const table=Uint32Array.from({length:256},(_,n)=>{
  for(let i=0;i<8;i++)n=n&1?0xedb88320^(n>>>1):n>>>1
@@ -49,6 +49,7 @@ function preferences(){
 export function applyPreferences(values){
  for(const key of prefs){
   const value=values[key]
+  if(value==null&&key==='pa-catalogue-1')continue
   if(value==null)localStorage.removeItem(key)
   else localStorage.setItem(key,value)
  }
@@ -57,7 +58,7 @@ function validatePrefs(data){
  for(const k of prefs){
   const v=data[k]
   if(v===undefined)continue
-  if(typeof v!=='string'||v.length>16384)throw Error('Invalid backup settings.')
+  if(typeof v!=='string'||v.length>(k==='pa-catalogue-1'?5242880:16384))throw Error('Invalid backup settings.')
   if(k==='pa-notation'){
    if(!['sheet','learning'].includes(v))throw Error('Invalid notation setting.')
   }else{

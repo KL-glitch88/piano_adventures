@@ -1,3 +1,5 @@
+import {makeShelf,applyCatalogue} from './shelf.js'
+import {details,metadata} from './catalogue.js'
 import {setupLibrary,commitBooks} from './library-tools.js'
 import {coach,PedalCapture} from './expression-coach.js'
 import {logTake,openHistory} from './history.js'
@@ -41,8 +43,14 @@ function refresh(){
  for(const issue of book.report?.unresolved||[])flags.push({i:issue.bar-1,msg:issue.message})
  put('status',label(book))
  $('status').className='badge '+(book.edited?'edited':book.report?.status||'raw')
- put('title',book.title)
- put('subtitle',[a.composer||b?.composer, a.measures.length+' bars',a.meters.join(' · '),book.primary+(b?' + '+book.secondary:'')].filter(Boolean).join('   ·   '))
+ const info=details(book)
+ put('title',info.title)
+ const pinned=books.filter(b=>b.pinned)
+ const switcher=$('pinSwitch')
+ switcher.hidden=!pinned.length
+ switcher.replaceChildren(new Option('Pinned pieces',''),...pinned.map(b=>new Option(details(b).title,b.id)))
+ switcher.onchange=()=>{const other=books.find(b=>b.id===switcher.value);if(other)openBook(other)}
+ put('subtitle',[info.composer||b?.composer, a.measures.length+' bars',a.meters.join(' · '),book.primary+(b?' + '+book.secondary:'')].filter(Boolean).join('   ·   '))
  const pending=new Set(flags.map(f=>f.i).filter(i=>!book.seen.includes(i)))
  put('flags',pending.size||'')
  $('notice').hidden=!pending.size&&!a.issues.length
@@ -77,27 +85,22 @@ function viewHistory(entry){
  openHistory(entry,!!db)
 }
 $('progressBtn').onclick=$('takeHistory').onclick=()=>viewHistory(book)
-function library(){
- $('books').replaceChildren()
- for(const entry of books){
-  const d=el($('books'),'article','');d.className='book card'
-  el(d,'small',entry.primary.toUpperCase()+(entry.alt?' + '+entry.secondary.toUpperCase():''))
-  el(d,'h3',entry.title)
-  el(d,'span',label(entry)).className='badge '+(entry.edited?'edited':entry.report?.status||'raw')
-  el(d,'p',entry.bpm+' bpm · '+entry.history.length+' recent takes')
-  if(entry.history.length)el(d,'p','Latest · '+entry.history[0])
-  const row=el(d,'div','');row.className='row'
-  el(row,'button','Open studio',()=>openBook(entry)).className='primary'
-  el(row,'button','Review',()=>openBook(entry,'review'))
-  el(row,'button','History',()=>viewHistory(entry))
-  if(entry.versions?.length)el(row,'button','Versions',()=>versions(entry))
-  if(entry.id!=='demo')el(row,'button','Remove',()=>{
-   if(!confirm('Remove '+entry.title+' from this browser?'))return
-   books=books.filter(x=>x!==entry);persist(entry,true)
-   if(book===entry)openBook(books[0],'library');else library()
-  })
+const library=makeShelf({
+ list:()=>books,open:openBook,history:viewHistory,versions:entry=>versions(entry),notify,
+ save:async rows=>{
+  await commitBooks(db,rows)
+  const updates=new Map(rows.map(r=>[r.item.id,r.item]))
+  books=books.map(b=>updates.get(b.id)||b)
+  book=updates.get(book.id)||book
+  refresh()
+ },
+ remove:entry=>{
+  if(!confirm('Remove '+entry.title+' from this browser?'))return
+  books=books.filter(x=>x!==entry);persist(entry,true)
+  if(book===entry)openBook(books[0],'library')
+  else{refresh();library()}
  }
-}
+})
 $('import').onclick=()=>{stop();$('form').reset();put('error','');put('picked','HOMR is the primary scan when both engines are present.');$('modal').showModal()}
 const versions=setupLibrary({list:()=>books,parse:parsePiece,notify,save:async(rows,open)=>{
  await commitBooks(db,rows)
@@ -145,6 +148,11 @@ async function parsePiece(inputs){
   const item={id:crypto.randomUUID(),xml:first.xml,alt:second?.xml,primary:report?'Reviewed score':first.engine,secondary:second?.engine,
    title:p.title,bpm:p.bpm||second?.p.bpm||80,pdf:pdfs[0],pages:meta?.pages||map?.pages,seen:[],history:[],report,original: first.xml}
   if(!meta)item.pages=pdfPages(item.pages,selection,$('pdfLayout').value)
+  item.library=metadata(meta?.library)
+  item.composer=p.composer||second?.p.composer||''
+  item.filename=inputs[0].name
+  item.added=Date.now()
+  applyCatalogue(item)
   return item
 }
 function pageOf(i){return Number(book.pages?.find(p=>p.first_measure<=i+1&&p.last_measure>=i+1)?.pdf_page)||a.measures[i].page}

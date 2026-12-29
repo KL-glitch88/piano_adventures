@@ -1,3 +1,4 @@
+import {mergeMetadata,titleParts} from './catalogue.js'
 import {readScore} from './score.js'
 import {barLabel} from './bar-selection.js'
 import {label} from './verification.js'
@@ -5,6 +6,11 @@ import {createBackup,readBackup,applyPreferences} from './backup.js'
 
 const $=id=>document.getElementById(id)
 const normal=s=>s.normalize('NFKC').trim().replace(/\s+/g,' ').toLowerCase()
+function samePiece(a,b){
+ const left=titleParts(a.title),right=titleParts(b.title)
+ return a.xml===b.xml||a.original===b.xml||normal(a.title)===normal(b.title)||
+  normal(left.title)===normal(right.title)&&(!left.list||!right.list||left.list===right.list&&left.pieceNumber===right.pieceNumber)
+}
 const attempts=b=>(b.takes?.length||0)+(b.earlier?.length??(b.takes?0:b.history.length))
 const countLabel=b=>attempts(b)+(attempts(b)===1?' attempt':' attempts')
 const date=t=>new Date(t).toLocaleString('en-AU')
@@ -18,7 +24,7 @@ export function updatePiece(old,incoming){
  const {versions=[],takes,earlier,history,id,bpm,...current}=old
  const revision=old.revision||1
  const saved={...current,revision,savedAt:Date.now()}
- const result={...incoming,id,bpm,takes,earlier,history,revision:revision+1,versions:[saved,...versions]}
+ const result={...incoming,...mergeMetadata(old,incoming),id,bpm,takes,earlier,history,revision:revision+1,versions:[saved,...versions]}
  if(!incoming.savedAt&&!result.pdf&&old.pdf){
   result.pdf=old.pdf
   result.pages=old.pages
@@ -124,8 +130,8 @@ export function setupLibrary({list,parse,save,notify}){
     try{
      const item=await parse(job)
      if(!item)throw Error('Comparison cancelled.')
-     const matches=list().filter(b=>b.id!=='demo'&&(normal(b.title)===normal(item.title)||b.xml===item.xml||b.original===item.xml))
-     const repeated=incoming.some(x=>x.item&&(normal(x.item.title)===normal(item.title)||x.item.xml===item.xml))
+     const matches=list().filter(b=>b.id!=='demo'&&samePiece(b,item))
+     const repeated=incoming.some(x=>x.item&&samePiece(x.item,item))
      incoming.push({item,matches,repeated,name:job[0].name})
     }catch(err){
      if(jobs.length===1)throw err
@@ -190,10 +196,10 @@ export function setupLibrary({list,parse,save,notify}){
    message.textContent=date(backup.created)+' · '+backup.items.length+' pieces. Existing music is kept. Matching pieces are skipped unless you choose a separate copy.'
    const pref=add(panel,'label','')
    const settings=add(pref,'input','');settings.type='checkbox'
-   pref.append('Restore sound, sheet and guide preferences and reload')
+   pref.append('Restore catalogue and preferences, then reload')
    const choices=backup.items.map(item=>{
     const match=list().find(b=>b.id===item.id)||list().find(b=>b.xml===item.xml||normal(b.title)===normal(item.title))
-    const freshDemo=item.id==='demo'&&match?.id==='demo'&&!attempts(match)&&!match.edited&&!match.versions?.length&&!match.seen.length&&match.bpm===72&&match.primary==='Exercise'
+    const freshDemo=item.id==='demo'&&match?.id==='demo'&&!attempts(match)&&!match.custom&&!match.favourite&&!match.pinned&&!match.edited&&!match.versions?.length&&!match.seen.length&&match.bpm===72&&match.primary==='Exercise'
     const row=card(item.title,countLabel(item)+' · '+item.versions.length+' previous versions'+(match&&!freshDemo?' · Already in library':''))
     const restore=['restore',match&&!freshDemo?'Restore as separate copy':'Restore']
     return {item,match,freshDemo,pick:choose(row,match&&!freshDemo?[skip,restore]:[restore,skip])}
