@@ -1,3 +1,4 @@
+import {logTake,openHistory} from './history.js'
 import {KeyCapture,assess,performanceGrade} from './technique.js'
 import {markings,toggleMark} from './articulations.js'
 import {tieTarget,addTie,addSlur,removeCurve} from './curves.js'
@@ -68,6 +69,12 @@ function switchTo(tab){
  if(tab==='review'){put('kicker','SCORE REVIEW');review(idx)}
  if(tab==='library')library()
 }
+function viewHistory(entry){
+ if(playing)start()
+ stopReplay()
+ openHistory(entry,!!db)
+}
+$('progressBtn').onclick=$('takeHistory').onclick=()=>viewHistory(book)
 function library(){
  $('books').replaceChildren()
  for(const entry of books){
@@ -80,6 +87,7 @@ function library(){
   const row=el(d,'div','');row.className='row'
   el(row,'button','Open studio',()=>openBook(entry)).className='primary'
   el(row,'button','Review',()=>openBook(entry,'review'))
+  el(row,'button','History',()=>viewHistory(entry))
   if(entry.id!=='demo')el(row,'button','Remove',()=>{
    if(!confirm('Remove '+entry.title+' from this browser?'))return
    books=books.filter(x=>x!==entry);persist(entry,true)
@@ -142,6 +150,7 @@ $('download').onclick=()=>{
 }
 function updateXml(xml){
  book.original??=book.xml
+ if(book.xml!==xml)book.revision=(book.revision||1)+1
  book.xml=xml;book.edited=book.original!==xml;book.seen=[]
  persist(book);refresh();setBars(chosen);review(idx)
 }
@@ -678,7 +687,7 @@ function showWaitGrade(g){
   el(row,'span',(i===0?'0':Number.isFinite(gem.limit)?from+'–'+gem.limit:from+'+')+' wrong')
  }
 }
-function showGrade(g){
+function showGrade(g,report){
  const waiting=mode==='wait'
  $('result').classList.toggle('waitAward',waiting)
  $('levels').replaceChildren()
@@ -692,7 +701,7 @@ function showGrade(g){
  $('stars').setAttribute('aria-label',g.stars+' out of 5 stars')
  put('rank',g.name)
  $('rubric').open=false
- prepareReport(waiting)
+ prepareReport(waiting,report)
  $('result').showModal()
  $('result').scrollTop=0
 }
@@ -788,13 +797,13 @@ $('reference').onclick=()=>replay('reference')
 $('result').addEventListener('close',stopReplay)
 $('result').oncancel=()=>{stopReplay();exitCoach()}
 $('resultDone').onclick=()=>{stopReplay();$('result').close();exitCoach()}
-function prepareReport(waiting){
+function prepareReport(waiting,report){
  $('analysis').open=false
  $('heatScore').replaceChildren()
  $('analysis').ontoggle=()=>{if(!$('analysis').open)stopReplay()}
  $('again').onclick=()=>{stopReplay();$('result').close();start()}
  if(waiting)return
- const bpm=tempoBpm(),report=analyse(take,bpm,passage,chosen)
+ const bpm=tempoBpm()
  $('mine').disabled=!recording.length
  $('analysis').ontoggle=()=>{
   if(!$('analysis').open){stopReplay();return}
@@ -837,12 +846,18 @@ function finish(){
   const waiting=mode==='wait'
   const base=waiting?gradeWait(take):gradeTake(take,tempoBpm())
   const g=assessing?performanceGrade(base,assess(take.notes,eventMap,tempoBpm(),passage.length)):base
+  const report=waiting?null:analyse(take,tempoBpm(),passage,chosen)
+  logTake(book,{
+   mode:assessing?'performance':mode,hand:$('hand').value,bars:passage.label,
+   kind:session?'drill':chosen.length===a.measures.length?'whole':'part',
+   bpm:waiting?null:tempoBpm(),loop:$('loop').checked
+  },g,report)
   const msg=waiting?g.name+' · '+g.total+' notes · '+g.wrong+' wrong':
    g.name+' · '+g.accuracy+'% · '+g.hits+'/'+g.total+' notes · '+g.missed+' missed · '+g.wrong+' wrong · '+g.extra+' extra'+(g.mean===null?'':' · '+g.mean+' ms avg')+(g.expression?.percent!=null?' · Expression '+g.expression.percent+'%':'')
   if($('loop').checked){
    const badge='★'.repeat(g.stars)+' '+g.name
    loopGrade=waiting?badge+' · '+g.wrong+' wrong':badge+' · '+g.accuracy+'%'+(g.mean===null?'':' · '+g.mean+' ms')+(g.expression?.percent!=null?' · Expression '+g.expression.percent+'%':'')
-  }else showGrade(g)
+  }else showGrade(g,report)
   put('stats',msg);put('prompt','Take complete')
   const tempo=waiting?'':' · '+tempoBpm()+' bpm'
   book.history.unshift($('mode').selectedOptions[0].text+' · bars '+passage.label+tempo+' · '+msg)

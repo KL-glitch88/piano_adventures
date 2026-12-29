@@ -15,7 +15,7 @@
 <main class="wrap">
 <section id="work">
 <div class="heading"><div><small id="kicker"></small> <span id="status" class="badge"></span><h1 id="title"></h1><div id="subtitle"></div></div>
-<div class="row"><button id="pdf" hidden>Original PDF ↗</button><button id="download">↓ MusicXML</button></div></div>
+<div class="row"><button id="progressBtn">History</button><button id="pdf" hidden>Original PDF ↗</button><button id="download">↓ MusicXML</button></div></div>
 <div id="notice" hidden></div>
 <section id="practice">
 <div class="controls card row">
@@ -72,6 +72,17 @@
  <p id="pickStatus" role="status"></p>
  <div class="row"><button id="cancelBars">Cancel</button><button class="primary" id="applyBars">Apply</button></div>
 </dialog>
+<dialog id="historyDialog" aria-labelledby="historyTitle">
+ <div class="historyTop"><strong>Practice history</strong><button id="closeHistory">Close</button></div>
+ <div class="historyBody">
+  <h2 id="historyTitle"></h2>
+  <div id="historyOverview"></div>
+  <label>Compare attempts<select id="historyGroup"></select></label>
+  <div id="trendPanel"></div>
+  <details id="earlierTakes"></details>
+  <p id="historyNote"></p>
+ </div>
+</dialog>
 <dialog id="result" aria-labelledby="rank">
  <div class="award">
   <small id="takeInfo"></small>
@@ -115,7 +126,7 @@
    <p class="alongOnly">Accuracy is correct notes divided by expected notes plus extra presses. A wrong key in place of a note counts once. A corrected mistake counts as an extra press.</p>
    <p class="alongOnly">Timing averages how early or late each correct note was. Both count equally. A key must be within 350 ms of its target. One press earns at most one note.</p>
   </details>
-  <div class="row"><button id="resultDone">Done</button><button class="primary" id="again">▶ Try again</button></div>
+  <div class="row"><button id="takeHistory">History</button><button id="resultDone">Done</button><button class="primary" id="again">▶ Try again</button></div>
  </div>
 </dialog>
 <dialog id="modal"><form id="form"><small>ADD TO LIBRARY</small><h2>Import a score</h2>
