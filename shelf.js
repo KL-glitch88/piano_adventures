@@ -1,3 +1,4 @@
+import {rankIcon} from './rank-icon.js'
 import {modes,best,badge} from './routine.js'
 import {sharePiece} from './sharing.js'
 import {fields,details,matches,multi,split,clean,fold,statuses,metadata,parseCatalogue,suggestion} from './catalogue.js'
@@ -147,12 +148,12 @@ export function makeShelf({list,save,open,history,versions,remove,notify}){
    stats.title='Best full-piece accuracy with both hands on this score revision'
    const records=Object.keys(modes).map(mode=>{
     const rank=best(b,{mode,hand:'both',bars:''})
-    return rank?modes[mode]+' · '+badge(rank):''
+    return rank?{mode,rank}:null
    }).filter(Boolean)
    if(records.length){
     const panel=add(info,'div','','pieceRanks')
     add(panel,'b','Full piece · Both hands')
-    for(const text of records)add(panel,'div',text)
+    for(const {mode,rank} of records)rankIcon(add(panel,'div',modes[mode]+' · '+badge(rank)),mode,rank.name)
    }
    const actions=add(card,'div','','shelfActions')
    button(actions,'Open studio',()=>open(b),'primary')

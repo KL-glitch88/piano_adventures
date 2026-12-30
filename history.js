@@ -1,3 +1,4 @@
+import {rankIcon} from './rank-icon.js'
 const modes={wait:'Wait for notes',along:'Play along',performance:'Performance'}
 const hands={both:'Both hands',rh:'Right hand',lh:'Left hand'}
 const kinds={whole:'Full piece',part:'Selected bars',drill:'Smart Practice',exercise:'Exercises'}
@@ -97,7 +98,7 @@ function compare(list){
   for(const t of list.slice(index,index+10)){
    const row=add(log,'article','')
    add(row,'small',dateTime.format(t.time)+(t.loop?' · Loop':''))
-   add(row,'b',t.name+' · '+t.stars+'/5')
+   rankIcon(add(row,'b',t.name+' · '+t.stars+'/5'),t.mode,t.name)
    add(row,'div',metrics(t).map(([k,v])=>k+' '+v).join(' · '))
    if(t.coaching)add(row,'div','Expression tips · '+t.coaching+' matched')
    if(!wait)add(row,'small',t.missed+' missed · '+t.wrong+' wrong · '+t.extra+' extra'+(t.focus.length?' · Revisit bars '+t.focus.join(', '):''))

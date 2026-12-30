@@ -1,3 +1,4 @@
+import {rankIcon} from './rank-icon.js'
 import {setupPlanner} from './planner.js'
 import {perth,plans,tempo,rule,scope,done,record,due} from './routine.js'
 import {makeShelf,applyCatalogue} from './shelf.js'
@@ -841,6 +842,9 @@ function showGrade(g,report){
  const waiting=mode==='wait'
  $('result').classList.toggle('waitAward',waiting)
  $('levels').replaceChildren()
+ $('rankArt').replaceChildren()
+ rankIcon($('rankArt'),$('mode').value,g.name)
+ $('result').classList.toggle('concertAward',assessing)
  $('technique').replaceChildren()
  $('technique').hidden=$('performanceRule').hidden=!g.expression
  $('coaching').hidden=!g.coaching
@@ -900,7 +904,8 @@ function showExpression(report){
 function showAlongGrade(g){
 for(const [i,r] of ranks.entries()){
  const row=el($('levels'),'div','')
- el(row,'b',active?r.name:(ranks.length-i)+'★ '+r.name)
+ const title=el(row,'b',active?r.name:(ranks.length-i)+'★ '+r.name)
+ rankIcon(title,$('mode').value,r.name)
  el(row,'span',(r.accuracy?r.accuracy+'%+':'1+ hit')+' · ≤ '+r.ms+' ms')
 }
  put('takeInfo',(g.expression?'PERFORMANCE':'PLAY ALONG')+'  ·  BARS '+passage.label+'  ·  '+tempoBpm()+' BPM')
@@ -1019,7 +1024,7 @@ function prepareReport(waiting,report){
 
 function finish(){
  stop();finishAt=1
- let loopGrade
+ let loopGrade,loopRank
  if(mode!=='listen'){
   const waiting=mode==='wait'
   const base=waiting?gradeWait(take):gradeTake(take,tempoBpm())
@@ -1042,6 +1047,7 @@ function finish(){
    g.name+' · '+g.accuracy+'% · '+g.hits+'/'+g.total+' notes · '+g.missed+' missed · '+g.wrong+' wrong · '+g.extra+' extra'+(g.mean===null?'':' · '+g.mean+' ms avg')+(g.expression?.percent!=null?' · Expression '+g.expression.percent+'%':'')
   if($('loop').checked){
    const badge='★'.repeat(g.stars)+' '+g.name
+   loopRank=g.name
    loopGrade=waiting?badge+' · '+g.wrong+' wrong':badge+' · '+g.accuracy+'%'+(g.mean===null?'':' · '+g.mean+' ms')+(g.expression?.percent!=null?' · Expression '+g.expression.percent+'%':'')
   }else if(!rounds)showGrade(g,report)
   put('stats',msg);put('prompt','Take complete')
@@ -1055,7 +1061,7 @@ function finish(){
   if(mode==='wait'){
    put('lastGem',loopGrade)
    $('lastGem').hidden=false
-  }else if(loopGrade)put('guideHint',loopGrade)
+  }else if(loopGrade){put('guideHint',loopGrade);rankIcon($('guideHint'),$('mode').value,loopRank)}
  }
 }
 function tick(now){

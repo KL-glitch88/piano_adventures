@@ -437,3 +437,26 @@ body.reading :is(header,#work>.heading,#notice,.keys){display:none}
  nav button{font-size:13px;padding:7px 5px}
 }
 .pieceRanks{margin:9px 0;font-size:13px;color:#644712;border-left:3px solid var(--gold);padding:4px 10px;background:#fff8e9}
+
+.rankIcon{display:inline-block;vertical-align:middle;width:28px;height:28px;margin-right:6px;flex:none;background:url('./ranks.png') no-repeat;background-size:500% 200%}
+#rankArt:empty{display:none}
+#rankArt .rankIcon{display:block;margin:6px auto 0;width:clamp(92px,15dvh,134px);height:auto;aspect-ratio:1;filter:drop-shadow(0 5px 7px #05172d70)}
+.concertAward .award{background:radial-gradient(ellipse at center,#54366c,#211936 85%)}
+#levels div{align-items:center;gap:8px}
+#levels b:has(.rankIcon){display:flex;align-items:center;text-align:left}
+#levels .rankIcon{width:34px;height:34px}
+.pieceRanks .rankIcon,.takeList .rankIcon{margin-block:2px}
+#result:has(#rankArt .rankIcon) #stars{font-size:22px;line-height:1}
+@media(prefers-reduced-motion:no-preference){
+ #result[open] #rankArt .rankIcon{animation:earn .48s ease-out}
+}
+@media(max-height:600px){
+ #rankArt .rankIcon{width:64px;margin-top:0}
+ #result:has(#rankArt .rankIcon) .award{padding:8px}
+}
+@media(max-height:820px){
+ #result:has(#rankArt .rankIcon) .award{padding:9px 8px}
+ #rankArt .rankIcon{width:clamp(58px,11dvh,88px);margin-top:2px}
+ #result:has(#rankArt .rankIcon) #rank{font-size:30px}
+ #personalBest{margin:3px 0}
+}

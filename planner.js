@@ -1,3 +1,4 @@
+import {rankIcon} from './rank-icon.js'
 import {details} from './catalogue.js'
 import {selection,parseBars,barLabel} from './bar-selection.js'
 import {readScore} from './score.js'
@@ -91,7 +92,8 @@ export function setupPlanner({list,save,launch,notify}){
    const card=add(cards,'article','','card'+(complete?' complete':''))
    const row=add(card,'div','','row')
    add(row,'b',Math.min(count,p.reps)+' / '+p.reps+(complete?' · Complete':p.reps===1?' rep':' reps'))
-   add(row,'span','Best · '+badge(best(b,p)),'rankMark')
+   const personal=best(b,p)
+   rankIcon(add(row,'span','Best · '+badge(personal),'rankMark'),p.mode,personal?.name)
    add(card,'h3',title(b))
    add(card,'div',scope(p))
    add(card,'p',[rule(p),tempo(p)?tempo(p)+' BPM · target '+p.target:'', 'Top rank · '+(p.mode==='wait'?'Diamond':'Master')].filter(Boolean).join(' · '))
