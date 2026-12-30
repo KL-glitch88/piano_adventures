@@ -1,3 +1,4 @@
+import {setupDashboard,showPicks,setupCoaching} from './dashboard.js'
 import {rankIcon} from './rank-icon.js'
 import {details} from './catalogue.js'
 import {selection,parseBars,barLabel} from './bar-selection.js'
@@ -47,6 +48,15 @@ export function setupPlanner({list,save,launch,notify}){
   return {start:6,moves:[]}
  }
  let config=readWeeks()
+ function home(){
+  $('dashboard').hidden=true
+  $('todayHome').hidden=false
+  offset=0;render()
+ }
+ const dashboard=setupDashboard({list,save,config:()=>config,back:home})
+ $('openDashboard').onclick=()=>dashboard(offset)
+ $('parentProgress').onclick=()=>{manager.close();dashboard(offset)}
+ setupCoaching(render)
  const when=p=>p.days.length===7?'Daily':weekOrder(config.start).filter(i=>p.days.includes(i)).map(i=>days[i]).join(', ')
  const picker=$('weekStart')
  dayNames.forEach((label,i)=>picker.add(new Option(label,i)))
@@ -166,6 +176,10 @@ export function setupPlanner({list,save,launch,notify}){
    },complete?'':'primary')
    button(actions,'Edit',()=>edit(b,p))
   }
+  showPicks(list(),config,(b,p)=>{
+   if(day!==perth()){render();return}
+   try{launch(b,p,passageFor(b,p))}catch(e){notify(e.message)}
+  })
   week()
  }
  function manage(){
@@ -288,9 +302,9 @@ export function setupPlanner({list,save,launch,notify}){
  $('weekNext').onclick=()=>{offset++;week()}
  $('thisWeek').onclick=()=>{offset=0;week()}
  const rollover=()=>{
-  if(day!==perth()&&!$('planner').hidden){offset=0;render()}
+  if(day!==perth()&&!$('planner').hidden){home()}
  }
  document.addEventListener('visibilitychange',rollover)
  setInterval(rollover,1000)
- return ()=>{offset=0;render()}
+ return home
 }

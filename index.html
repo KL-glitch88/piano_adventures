@@ -14,15 +14,17 @@
 <button id="import">＋ Import score</button></div></header>
 <main class="wrap">
 <section id="planner" hidden>
+<section id="dashboard" hidden aria-label="Parent progress dashboard"></section>
+<div id="todayHome">
 <div class="heading"><div><small id="planDate"></small><h1>Today’s practice</h1></div>
-<div class="row"><button id="managePlan">Parent Corner</button><button class="primary" id="addPlan">＋ Assignment</button></div></div>
+<div class="row"><button id="openDashboard">Progress</button><button id="managePlan">Parent Corner</button><button class="primary" id="addPlan">＋ Assignment</button></div></div>
 <div class="planLayout">
-<div><div id="planSummary"></div><div id="dailyCards"></div></div>
+<div><div id="planSummary"></div><div id="dailyCards"></div><section id="recommendations"></section></div>
 <aside id="weekPanel" class="card">
 <div class="row"><button id="weekBack" aria-label="Previous week">‹</button><strong id="weekTitle"></strong><button id="weekNext" aria-label="Next week">›</button></div>
 <small id="weekCaption"></small><div id="weekGrid"></div><div id="weekStats"></div>
 <button id="thisWeek">This week</button>
-</aside></div>
+</aside></div></div>
 </section>
 <section id="work">
 <div class="heading"><div><small id="kicker"></small> <span id="status" class="badge"></span><h1 id="title"></h1><div id="subtitle"></div></div>
@@ -93,8 +95,19 @@
  <div class="transferBottom"><span role="alert" id="organiseError"></span> <button id="organiseSave" class="primary">Save changes</button></div>
 </dialog>
 </main>
+<dialog id="targetDialog" aria-labelledby="targetTitle">
+<form id="targetForm"><small>REPERTOIRE</small><h2 id="targetTitle"></h2>
+<label>Target BPM <input id="pieceTempo" type="number" min="30" max="220" required></label>
+<p>This sets a ceiling for recommendations and updates Library details. Existing assignments keep their own tempos.</p>
+<p id="targetError" role="alert"></p>
+<div class="row"><button type="button" id="cancelTarget">Cancel</button><button class="primary" id="saveTarget">Save target</button></div>
+</form></dialog>
 <dialog id="parentPlan" aria-labelledby="manageTitle">
 <div class="heading"><h2 id="manageTitle">Parent Corner</h2><button id="closeParent">Done</button></div>
+<button id="parentProgress">View progress report</button>
+<details id="coachPrefs"><summary>Practice recommendations</summary><form id="coachForm"><div class="taskFields"></div>
+<p>Three accurate takes at the same tempo can trigger a faster suggestion. Below the slowdown threshold, reduce by 10%. Otherwise, reduce by one step below the pass mark. These rules apply only to recommendations.</p>
+<p id="prefsMessage" role="status"></p><button class="primary">Save settings</button></form></details>
 <section id="lessonWeek">
 <label>Practice week starts on<select id="weekStart"></select></label>
 <p id="weekExample"></p>
