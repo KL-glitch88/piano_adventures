@@ -1,5 +1,5 @@
 // Bump the release when any offline asset changes.
-const release='ranks-1'
+const release='lesson-weeks-1'
 const root=self.registration.scope
 const prefix='pa-offline-'+root
 const cacheName=prefix+release

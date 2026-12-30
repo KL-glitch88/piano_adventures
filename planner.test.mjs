@@ -3,10 +3,32 @@ import {createRequire} from 'node:module'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
-import {perth,shift,due,revise,record,summary,tempo,best} from './routine.js'
+import {lessonWeek,validWeeks,weekOrder,weekday,perth,shift,due,revise,record,summary,tempo,best} from './routine.js'
 const start=Date.parse('2026-12-30T15:59:59Z'),day=perth(start)
 assert.equal(day,'2026-12-30')
 assert.equal(perth(start+1000),'2026-12-31')
+for(let start=0;start<7;start++){
+ const config={start,moves:[]}
+ const {first,last}=lessonWeek(day,0,config)
+ assert.equal(weekday(first),start)
+ assert.equal(shift(first,6),last)
+ assert.deepEqual(weekOrder(start),Array.from({length:7},(_,i)=>weekday(shift(first,i))))
+ assert.ok(first<=day&&day<=last)
+ for(const delta of [-6,-2,1,6]){
+  const moved=shift(first,delta)
+  const c={start,moves:[{from:first,to:moved}]}
+  assert.ok(validWeeks(c))
+  assert.equal(lessonWeek(moved,0,c).first,moved)
+  assert.equal(lessonWeek(shift(moved,-1),0,c).last,shift(moved,-1))
+  for(let n=-9;n<=9;n++){
+   const d=shift(first,n),window=lessonWeek(d,0,c)
+   assert.ok(window.first<=d&&window.last>=d)
+   assert.equal(lessonWeek(d,1,c).first,shift(window.last,1))
+   assert.equal(lessonWeek(d,-1,c).last,shift(window.first,-1))
+  }
+ }
+}
+assert.equal(validWeeks({start:6,moves:[{from:'2026-12-27',to:'2027-01-02'},{from:'2027-01-03',to:'2027-01-01'}]}),false)
 const p={mode:'along',hand:'both',bars:'',days:[2,3],from:day,until:shift(day,1),reps:2,start:60,target:63,limit:95,check:true}
 const piece=revise({},null,[p],day)
 const plan=piece.routine.plans[0]
@@ -45,9 +67,39 @@ try{
  await page.goto('http://localhost:9911/')
  const click=id=>page.click('#'+id)
  await click('today')
+ assert.match(await page.locator('#weekGrid b').first().textContent(),/^Sun/)
+ await click('managePlan')
+ await page.selectOption('#weekStart','2')
+ assert.match(await page.locator('#weekGrid b').first().textContent(),/^Wed/)
+ await page.locator('#moveLesson summary').click()
+ const base=await page.inputValue('#usualDate')
+ await page.fill('#movedDate',shift(base,-1))
+ await page.click('#moveForm button')
+ assert.equal(await page.locator('#weekGrid b').count(),8)
+ assert.match(await page.locator('#weekGrid b').first().textContent(),/^Tue/)
+ const setting=await page.evaluate(async()=>{
+  const {createBackup,readBackup}=await import('./backup.js')
+  const {exercise}=await import('./score.js')
+  const zip=await createBackup([{id:'sample',title:'Test',primary:'Test',xml:exercise(),history:[],seen:[],bpm:60}],()=>{})
+  return JSON.parse((await readBackup(zip,()=>{})).settings['pa-lesson-week'])
+ })
+ assert.deepEqual(setting,{start:2,moves:[{from:base,to:shift(base,-1)}]})
+ await page.locator('#moveList button').click()
+ assert.equal(await page.locator('#weekGrid b').count(),7)
+ await click('closeParent')
  await click('addPlan')
+ assert.equal(await page.locator('#taskDays span').first().textContent(),'Wed')
+ const off=weekday(shift(perth(),1))
+ await page.locator('#taskDays input').nth((off-2+7)%7).uncheck()
  const fits=async id=>assert.ok(await page.locator(id).evaluate(n=>n.scrollWidth<=n.clientWidth+1),id)
  await fits('#editPlan')
+ await click('useNextWeek')
+ assert.equal(await page.inputValue('#taskFrom'),shift(base,7))
+ assert.equal(await page.inputValue('#taskUntil'),shift(base,13))
+ await click('useCurrentWeek')
+ assert.equal(await page.inputValue('#taskFrom'),perth())
+ assert.equal(await page.inputValue('#taskUntil'),shift(base,6))
+ await page.fill('#taskUntil','')
  await page.fill('#taskBars','1')
  await page.fill('#repRh','2')
  await page.fill('#repBoth','0')
@@ -74,6 +126,10 @@ try{
  await page.reload()
  await page.waitForSelector('#planner:visible')
  assert.match(await page.innerText('#dailyCards'),/Diamond/)
+ assert.match(await page.locator('#weekGrid b').first().textContent(),/^Wed/)
+ await click('managePlan')
+ await page.selectOption('#weekStart','6')
+ await click('closeParent')
  await play()
  await keys(line)
  await click('resultDone')
@@ -82,6 +138,8 @@ try{
  await click('thisWeek')
  await click('managePlan')
  await page.getByRole('button',{name:'Edit',exact:true}).last().click()
+ assert.equal(await page.locator('#taskDays span').first().textContent(),'Sun')
+ assert.equal(await page.locator('#taskDays input').nth((off+1)%7).isChecked(),false)
  await page.fill('#taskNotes','Updated instructions')
  await click('savePlan')
  await page.waitForSelector('#editPlan',{state:'hidden'})

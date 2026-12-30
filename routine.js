@@ -91,3 +91,26 @@ export function record(b,t,active,ms){
  }else if(!complete)text+=' · Try again · '+(t.hits===0?'Play the notes':t.bpm&&t.bpm<tempo(p)?tempo(p)+' BPM required':rule(p))
  return text+' · '+Math.min(p.reps,done(b,p,day))+'/'+p.reps+' today'
 }
+
+// Keep stored weekdays Monday=0. Only the order and reporting boundaries move.
+export const weekPref='pa-lesson-week'
+export const weekOrder=start=>Array.from({length:7},(_,i)=>(start+i)%7)
+export function validWeeks(config){
+ if(!Number.isInteger(config?.start)||config.start<0||config.start>6||!Array.isArray(config.moves))return false
+ const seen=new Map()
+ const valid=d=>typeof d==='string'&&/^\d{4}-\d\d-\d\d$/.test(d)&&Number.isFinite(Date.parse(d))&&shift(d,0)===d
+ for(const m of config.moves){
+  if(!valid(m?.from)||!valid(m.to)||m.from===m.to||seen.has(m.from)||weekday(m.from)!==config.start||
+     m.to<=shift(m.from,-7)||m.to>=shift(m.from,7))return false
+  seen.set(m.from,m.to)
+ }
+ return config.moves.every(m=>m.to<(seen.get(shift(m.from,7))||shift(m.from,7)))
+}
+export function lessonWeek(day,offset,config){
+ const actual=d=>config.moves.find(m=>m.from===d)?.to||d
+ let base=shift(day,-((weekday(day)-config.start+7)%7))
+ if(actual(base)>day)base=shift(base,-7)
+ else if(actual(shift(base,7))<=day)base=shift(base,7)
+ base=shift(base,offset*7)
+ return {base,first:actual(base),last:shift(actual(shift(base,7)),-1)}
+}

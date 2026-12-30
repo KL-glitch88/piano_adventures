@@ -460,3 +460,18 @@ body.reading :is(header,#work>.heading,#notice,.keys){display:none}
  #result:has(#rankArt .rankIcon) #rank{font-size:30px}
  #personalBest{margin:3px 0}
 }
+
+#lessonWeek{padding:14px;background:#edf6f3;border:1px solid #cbded7;border-radius:12px;margin-top:14px}
+#lessonWeek label,#moveList>div{display:flex;align-items:center;justify-content:space-between;gap:8px;font-weight:600;flex-wrap:wrap}
+#lessonWeek select,#lessonWeek input{max-width:100%;min-width:0}
+#lessonWeek summary{cursor:pointer;color:var(--teal);font-weight:600}
+#moveForm,#moveList>div{display:grid;gap:10px;margin-top:12px}
+#moveForm{grid-template-columns:1fr}
+#moveList>div{grid-template-columns:1fr auto;align-items:center;font-size:13px}
+#weekExample,#weekNote{margin:8px 0}
+#weekNote{color:#13584f}
+#weekNote:empty{display:none}
+#weekNote.error{color:#a22b23}
+#weekCaption{display:block;font-size:12px;margin:10px 0 0;letter-spacing:.3px}
+#weekShortcuts{gap:6px;margin:0 0 14px}
+#weekShortcuts button{font-size:13px;padding:7px 9px}

@@ -20,7 +20,7 @@
 <div><div id="planSummary"></div><div id="dailyCards"></div></div>
 <aside id="weekPanel" class="card">
 <div class="row"><button id="weekBack" aria-label="Previous week">‹</button><strong id="weekTitle"></strong><button id="weekNext" aria-label="Next week">›</button></div>
-<div id="weekGrid"></div><div id="weekStats"></div>
+<small id="weekCaption"></small><div id="weekGrid"></div><div id="weekStats"></div>
 <button id="thisWeek">This week</button>
 </aside></div>
 </section>
@@ -95,7 +95,18 @@
 </main>
 <dialog id="parentPlan" aria-labelledby="manageTitle">
 <div class="heading"><h2 id="manageTitle">Parent Corner</h2><button id="closeParent">Done</button></div>
-<p>Manage recurring assignments. Completed days stay in the weekly calendar.</p>
+<section id="lessonWeek">
+<label>Practice week starts on<select id="weekStart"></select></label>
+<p id="weekExample"></p>
+<details id="moveLesson"><summary>Reschedule one lesson</summary>
+<p>Move one week’s start without changing the usual lesson day. The previous week ends the day before the new date.</p>
+<form id="moveForm"><label>Usual lesson date<input required type="date" id="usualDate"></label>
+<label>New lesson date<input required type="date" id="movedDate"></label>
+<button>Move lesson</button></form>
+<div id="moveList"></div></details>
+<p id="weekNote" role="status"></p>
+</section>
+<p>Week settings change how practice is grouped. Assigned weekdays and recorded results stay on their original dates.</p>
 <button class="primary" id="newPlan">＋ Add assignment</button><div id="planList"></div>
 </dialog>
 <dialog id="editPlan" aria-labelledby="taskTitle">
@@ -122,6 +133,7 @@
 </div>
 <fieldset><legend>Practice days · Perth time</legend><div id="taskDays"></div></fieldset>
 <div class="taskFields"><label>First day<input type="date" id="taskFrom" required></label><label>Last day · optional<input type="date" id="taskUntil"></label></div>
+<div class="row" id="weekShortcuts"><button type="button" id="useCurrentWeek">Rest of this week</button><button type="button" id="useNextWeek">Next lesson week</button></div>
 <label>Teacher’s instructions<textarea id="taskNotes" maxlength="600" rows="2"></textarea></label>
 <p role="alert" id="taskError"></p>
 <div class="row"><button type="button" id="cancelPlan">Cancel</button><button id="savePlan" class="primary">Save assignment</button></div>

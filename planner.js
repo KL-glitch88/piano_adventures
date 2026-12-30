@@ -2,7 +2,7 @@ import {rankIcon} from './rank-icon.js'
 import {details} from './catalogue.js'
 import {selection,parseBars,barLabel} from './bar-selection.js'
 import {readScore} from './score.js'
-import {perth,weekday,shift,plans,tempo,rule,scope,best,badge,summary,revise} from './routine.js'
+import {weekPref,weekOrder,lessonWeek,validWeeks,perth,weekday,shift,plans,tempo,rule,scope,best,badge,summary,revise} from './routine.js'
 
 const $=id=>document.getElementById(id)
 const days=['Mon','Tue','Wed','Thu','Fri','Sat','Sun']
@@ -22,7 +22,7 @@ function button(parent,text,click,cls=''){
 }
 const title=b=>details(b).title
 const lengthText=ms=>ms>0&&ms<1000?'<1 sec':ms<60000?Math.round(ms/1000)+' sec':Math.round(ms/6000)/10+' min'
-const when=p=>p.days.length===7?'Daily':p.days.map(i=>days[i]).join(', ')
+const dayNames=['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday']
 export function passageFor(b,p){
  const score=readScore(b.xml)
  const bars=p.bars?parseBars(p.bars,score.measures.length):score.measures.map((_,i)=>i)
@@ -39,17 +39,78 @@ export function setupPlanner({list,save,launch,notify}){
   add(label,'span',name)
   return box
  })
+ function readWeeks(){
+  try{
+   const saved=JSON.parse(localStorage.getItem(weekPref))
+   if(validWeeks(saved))return saved
+  }catch{}
+  return {start:6,moves:[]}
+ }
+ let config=readWeeks()
+ const when=p=>p.days.length===7?'Daily':weekOrder(config.start).filter(i=>p.days.includes(i)).map(i=>days[i]).join(', ')
+ const picker=$('weekStart')
+ dayNames.forEach((label,i)=>picker.add(new Option(label,i)))
+ const longDate=key=>date(key,{weekday:'short',day:'numeric',month:'short',year:'numeric'})
+ function note(message,error=false){
+  $('weekNote').textContent=message
+  $('weekNote').classList.toggle('error',error)
+ }
+ function showSettings(){
+  picker.value=String(config.start)
+  const {first,last,base}=lessonWeek(perth(),0,config)
+  $('weekExample').textContent='This week · '+longDate(first)+' – '+longDate(last)
+  $('usualDate').value=base
+  $('movedDate').value=''
+  $('moveList').replaceChildren()
+  for(const m of config.moves){
+   const row=add($('moveList'),'div','')
+   add(row,'span',longDate(m.from)+' → '+longDate(m.to))
+   button(row,'Undo',()=>change({...config,moves:config.moves.filter(x=>x!==m)},'Usual lesson date restored.'))
+  }
+  for(const i of weekOrder(config.start))$('taskDays').append(boxes[i].parentElement)
+ }
+ function change(next,message){
+  if(!validWeeks(next))return note('Choose a different date within six days of the usual lesson, between the neighbouring lessons.',true)
+  try{
+   const data=JSON.stringify(next)
+   if(data.length>16384)throw Error()
+   localStorage.setItem(weekPref,data)
+  }catch{picker.value=String(config.start);return note('Could not save your week setting. Check browser storage.',true)}
+  config=next;offset=0
+  render();manage();note(message)
+ }
+ picker.onchange=()=>{
+  const start=+picker.value
+  if(config.moves.length&&!confirm('Changing the usual lesson day clears saved one-off moves and regroups previous weeks. Daily practice stays on the same dates. Continue?')){
+   picker.value=String(config.start);return
+  }
+  change({start,moves:[]},'Saved. Weeks start on '+dayNames[start]+'.')
+ }
+ $('moveForm').onsubmit=e=>{
+  e.preventDefault()
+  const from=$('usualDate').value,to=$('movedDate').value
+  if(weekday(from)!==config.start)return note('Choose a '+dayNames[config.start]+' as the usual lesson date.',true)
+  const moves=[...config.moves.filter(m=>m.from!==from),{from,to}].sort((a,b)=>a.from.localeCompare(b.from))
+  change({...config,moves},'Moved this lesson to '+longDate(to)+'.')
+ }
+ window.addEventListener('storage',e=>{
+  if(e.key!==weekPref&&e.key!==null)return
+  config=readWeeks();offset=0
+  if(!$('planner').hidden)render()
+  if(manager.open&&!dialog.open)manage()
+ })
  function week(){
-  const first=shift(day,offset*7-weekday(day))
-  $('weekTitle').textContent=date(first)+' – '+date(shift(first,6))
+  const {first,last}=lessonWeek(day,offset,config)
+  $('weekCaption').textContent=dayNames[config.start]+' start · Perth'+(weekday(first)!==config.start||last!==shift(first,6)?' · Rescheduled':'')
+  $('weekTitle').textContent=date(first)+' – '+date(last)
   $('weekGrid').replaceChildren()
   $('thisWeek').hidden=!offset
   let ms=0,complete=0,total=0,attempts=0,fastest=0,missed=0
   const accuracy=[]
-  for(let i=0;i<7;i++){
-   const key=shift(first,i),s=summary(list(),key)
+  for(let key=first;key<=last;key=shift(key,1)){
+   const s=summary(list(),key)
    const row=add($('weekGrid'),'div','',key===day?'currentDay':'')
-   add(row,'b',days[i]+' '+Number(key.slice(-2)))
+   add(row,'b',days[weekday(key)]+' '+Number(key.slice(-2)))
    add(row,'span',s.total?s.complete+'/'+s.rows.length+(s.rows.length===1?' task':' tasks'):s.attempts?'Free play':'—')
    add(row,'span',s.attempts?lengthText(s.ms):'')
    const avg=s.samples?Math.round(s.accuracy/s.samples):null
@@ -108,6 +169,7 @@ export function setupPlanner({list,save,launch,notify}){
   week()
  }
  function manage(){
+  note('');showSettings()
   const root=$('planList');root.replaceChildren()
   for(const b of list())for(const p of plans(b)){
    if(p.until&&p.until<perth())continue
@@ -148,6 +210,7 @@ export function setupPlanner({list,save,launch,notify}){
   modeChanged()
  }
  function edit(b,p){
+  for(const i of weekOrder(config.start))$('taskDays').append(boxes[i].parentElement)
   editing=p||null
   form.reset()
   $('taskError').textContent=''
@@ -206,6 +269,14 @@ export function setupPlanner({list,save,launch,notify}){
   }catch(e){$('taskError').textContent=e.message}
   finally{$('savePlan').disabled=false}
  }
+ function assignWeek(n){
+  const today=perth()
+  const {first,last}=lessonWeek(today,n,config)
+  $('taskFrom').value=n?first:today
+  $('taskUntil').value=last
+ }
+ $('useCurrentWeek').onclick=()=>assignWeek(0)
+ $('useNextWeek').onclick=()=>assignWeek(1)
  $('taskPiece').onchange=defaults
  $('taskMode').onchange=modeChanged
  $('taskCheck').onchange=()=>$('taskLimit').disabled=!$('taskCheck').checked
