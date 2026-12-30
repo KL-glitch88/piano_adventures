@@ -1,10 +1,11 @@
+import {settingsKey,validSettings} from './insights.js'
 import {weekPref,validWeeks} from './routine.js'
 import {readScore} from './score.js'
 
 // Standard STORE ZIP. Keep PDF blobs separate so large archives never need
 // a single in-memory ArrayBuffer. Only accept this app's own backup layout.
 const format='piano-adventures/library-1'
-const prefs=[weekPref,'pa-sound-1','pa-guide-1','pa-notation','pa-sheet-landscape','pa-sheet-portrait','pa-catalogue-1']
+const prefs=[settingsKey,weekPref,'pa-sound-1','pa-guide-1','pa-notation','pa-sheet-landscape','pa-sheet-portrait','pa-catalogue-1']
 const enc=new TextEncoder()
 const table=Uint32Array.from({length:256},(_,n)=>{
  for(let i=0;i<8;i++)n=n&1?0xedb88320^(n>>>1):n>>>1
@@ -50,7 +51,7 @@ function preferences(){
 export function applyPreferences(values){
  for(const key of prefs){
   const value=values[key]
-  if(value==null&&(key==='pa-catalogue-1'||key===weekPref))continue
+  if(value==null&&(key==='pa-catalogue-1'||key===weekPref||key===settingsKey))continue
   if(value==null)localStorage.removeItem(key)
   else localStorage.setItem(key,value)
  }
@@ -64,6 +65,7 @@ function validatePrefs(data){
    if(!['sheet','learning'].includes(v))throw Error('Invalid notation setting.')
   }else{
    const obj=JSON.parse(v)
+   if(k===settingsKey&&!validSettings(obj))throw Error('Invalid coaching settings.')
    if(k===weekPref&&!validWeeks(obj))throw Error('Invalid lesson week settings.')
    if(!obj||typeof obj!=='object'||Array.isArray(obj))throw Error('Invalid preferences.')
   }

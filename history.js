@@ -1,3 +1,5 @@
+import {capture} from './insights.js'
+import {perth} from './routine.js'
 import {rankIcon} from './rank-icon.js'
 const modes={wait:'Wait for notes',along:'Play along',performance:'Performance'}
 const hands={both:'Both hands',rh:'Right hand',lh:'Left hand'}
@@ -10,13 +12,20 @@ const limit=500
 export function logTake(piece,settings,grade,report,now=Date.now()){
  const {name,stars,total,wrong,accuracy,mean,extra,missed}=grade
  const tips=grade.coaching?.rows
- const item={...settings,coaching:tips?.length?tips.filter(r=>r.ok).length+'/'+tips.length:null,time:now,revision:piece.revision||1,name,stars,total,wrong,
+ const item={...settings,day:perth(now),detail:capture(report,grade),coaching:tips?.length?tips.filter(r=>r.ok).length+'/'+tips.length:null,time:now,revision:piece.revision||1,name,stars,total,wrong,
   accuracy,mean,extra,missed,expression:grade.expression?.percent??null,
   focus:report?report.rows.filter(r=>r.focus).map(r=>r.i+1):null}
  piece.earlier??=piece.history.slice()
  piece.takes??=[]
  piece.takes.unshift(item)
- if(piece.takes.length>limit)piece.takes.length=limit
+ if(piece.takes.length>limit){
+  const routine=piece.routine??={}
+  const archive=routine.archive??=[]
+  for(const old of piece.takes.splice(limit)){
+   const {detail,focus,...summary}=old
+   archive.unshift(summary)
+  }
+ }
 }
 export function groupTakes(takes){
  const groups=new Map()

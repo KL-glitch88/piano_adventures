@@ -173,7 +173,7 @@ const showToday=setupPlanner({
 function assignmentStatus(){
  if(!active)return
  const p=active
- put('assignmentText',scope(p)+' · '+Math.min(done(book,p),p.reps)+'/'+p.reps+' today · '+rule(p)+(p.notes?' · '+p.notes:''))
+ put('assignmentText',(p.suggested?'Suggested · ':'')+scope(p)+' · '+Math.min(done(book,p),p.reps)+'/'+p.reps+' today · '+rule(p)+(p.notes?' · '+p.notes:''))
 }
 $('backToday').onclick=()=>switchTo('today')
 function switchTo(tab){
@@ -1042,7 +1042,7 @@ function finish(){
   put('personalBest',feedbackText)
   $('personalBest').hidden=!feedbackText
   assignmentStatus()
-  logTake(book,{...context,assignment:result.assignment},g,report,now)
+  logTake(book,{...context,personalBest:result.personalBest,assignment:result.assignment,recommendation:active?.suggested?active.id:undefined,passed:result.passed},g,report,now)
   const msg=waiting?g.name+' · '+g.total+' notes · '+g.wrong+' wrong':
    g.name+' · '+g.accuracy+'% · '+g.hits+'/'+g.total+' notes · '+g.missed+' missed · '+g.wrong+' wrong · '+g.extra+' extra'+(g.mean===null?'':' · '+g.mean+' ms avg')+(g.expression?.percent!=null?' · Expression '+g.expression.percent+'%':'')
   if($('loop').checked){

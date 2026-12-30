@@ -1,5 +1,5 @@
 // Bump the release when any offline asset changes.
-const release='lesson-weeks-1'
+const release='insights-1'
 const root=self.registration.scope
 const prefix='pa-offline-'+root
 const cacheName=prefix+release
@@ -8,7 +8,7 @@ const url=path=>new URL(path,root).href
 const assets=[
  'index.html','style.css','ranks.png','manifest.webmanifest','Bravura.woff2','Bravura-LICENSE.txt',
  'piano-180.png','piano-192.png','piano-512.png','piano-maskable.png','grand/credits.txt',
- ...'app rank-icon planner routine exercises articulations audio-engine backup bar-selection catalogue clefs curves expression-coach grand history install library-tools meter midi-engine music-utils mxl offline performance practice-report score score-renderer sharing sheet shelf sound technique verification'.split(' ').map(x=>x+'.js'),
+ ...'app insights dashboard rank-icon planner routine exercises articulations audio-engine backup bar-selection catalogue clefs curves expression-coach grand history install library-tools meter midi-engine music-utils mxl offline performance practice-report score score-renderer sharing sheet shelf sound technique verification'.split(' ').map(x=>x+'.js'),
  ...Array.from({length:30},(_,i)=>'grand/key'+(21+i*3)+'.mp3')
 ].map(url)
 async function fill(){

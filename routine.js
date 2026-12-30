@@ -25,7 +25,7 @@ export function best(b,p){
 }
 const better=(t,r)=>t.stars>0&&(!r||t.stars>r.stars||t.stars===r.stars&&t.bpm>r.bpm)
 export const badge=r=>r?r.name+(r.bpm?' · '+r.bpm+' BPM':''):'No rank yet'
-export const done=(b,p,day=perth())=>b.routine?.days?.[day]?.credits?.[p.id]||0
+export const done=(b,p,day=perth())=>p.suggested?p.count:b.routine?.days?.[day]?.credits?.[p.id]||0
 export const tempo=p=>p.mode==='wait'?null:Math.min(p.target,p.start+5*(p.passes||0))
 export function assignments(books,day){
  return books.flatMap(b=>plans(b).filter(p=>due(p,day)).map(p=>({b,p,count:done(b,p,day)})))
@@ -72,10 +72,17 @@ export function record(b,t,active,ms){
  const records=routine.records??={},id=key(scopeKey,t.revision)
  const previous=best(b,scopeKey)
  const improved=better(t,previous)
+ t.personalBest=improved
  const r=improved?t:previous
  if(r)records[id]={stars:r.stars,bpm:r.bpm,name:r.name}
  const goal=t.mode==='wait'?'Diamond':'Master'
  let text=(improved?'New best · ':'Best · ')+badge(r)+(r?.name===goal?' · Top rank':' · Aim for '+goal)
+ if(active?.suggested){
+  const ok=t.mode==='wait'?t.wrong<=active.limit:t.hits>0&&t.accuracy>=active.limit
+  if(ok&&active.count<active.reps)active.count++
+  t.passed=ok
+  return text+' · '+(ok?'Pass':'Try again')+' · '+active.count+'/'+active.reps+' suggested'
+ }
  const matches=plans(b).filter(p=>due(p,day)&&p.hand===t.hand&&p.mode===t.mode&&
   (p.bars?p.bars===t.bars:t.full)&&(!active||p.id===active.id))
  const eligible=p=>t.hits!==0&&(!t.bpm||t.bpm>=tempo(p))&&(!p.check||(t.mode==='wait'?t.wrong<=p.limit:t.accuracy>=p.limit))
