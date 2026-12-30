@@ -273,7 +273,7 @@ body.reading :is(header,#work>.heading,#notice,.keys){display:none}
 .historyBody h3{margin:18px 0 6px;font-size:16px}
 .historyBody label{display:block;font-weight:600;font-size:14px}
 #historyGroup{display:block;width:100%;margin-top:5px;text-overflow:ellipsis}
-#historyOverview{display:grid;grid-template-columns:repeat(3,1fr);gap:5px;margin-bottom:16px}
+#historyOverview{display:grid;grid-template-columns:repeat(4,1fr);gap:5px;margin-bottom:16px}
 #historyOverview div{background:#e8f5ef;color:#134e46;text-align:center;border-radius:10px;font-size:12px;padding:9px 2px}
 #historyOverview strong{display:block;font-size:24px}
 #trendPanel{margin:12px 0}
@@ -369,3 +369,13 @@ body.reading :is(header,#work>.heading,#notice,.keys){display:none}
  .metaGrid input,.metaGrid textarea{font-size:16px}
  #shelfTabs button{padding:6px 8px}
 }
+
+#roundDialog{max-width:min(560px,94vw);overflow-wrap:anywhere}
+#roundDialog p{font-size:14px;line-height:1.45}
+#roundDialog .today,#fingerHint{color:#086351}
+#roundDialog [role=alert]{color:#ac2435}
+.roundFields{display:grid;grid-template-columns:repeat(auto-fit,minmax(126px,1fr));gap:12px}
+.roundFields label{display:grid;gap:5px;font-size:13px}
+.roundFields input{width:100%;min-width:0}
+#score .activeFinger{fill:#181d2a;stroke:#ffcf52;stroke-width:5px;font-weight:900}
+#fingerHint:empty{display:none}

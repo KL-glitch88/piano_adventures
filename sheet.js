@@ -1,3 +1,4 @@
+import {sourceOf} from './exercises.js'
 // Score-only decorations share the practice renderer's attack IDs and geometry.
 const ns='http://www.w3.org/2000/svg'
 function add(parent,name,attrs,text){
@@ -105,7 +106,7 @@ export function directions(piece){
  return list.sort((a,b)=>a.at-b.at)
 }
 
-export function details(svg,piece,anchors,layout,locate){
+export function details(svg,piece,anchors,layout,locate,printed=true,showFingers=true){
  const ink='#253345',g=add(svg,'g',{'pointer-events':'none',class:'score-details'})
  const text=(kind,x,y,value,size,attrs={})=>add(g,'text',{'data-symbol':kind,x,y,fill:ink,'font-size':size,
   'font-weight':600,'paint-order':'stroke',stroke:'white','stroke-width':2.5,...attrs},value)
@@ -116,11 +117,11 @@ export function details(svg,piece,anchors,layout,locate){
   columns.get(column(p)).push(p)
  }
  for(const [e,p] of anchors){
-  for(const mark of e.node.querySelectorAll('technical > fingering')){
+  if(showFingers)for(const mark of e.node.querySelectorAll('technical > fingering')){
    const above=(mark.getAttribute('placement')||(e.hand==='rh'?'above':'below'))==='above'
    const key=[p.sys,p.x,e.staff,above].join('/')
    if(!fingers.has(key))fingers.set(key,[])
-   fingers.get(key).push({p,above,value:mark.textContent.trim()})
+   fingers.get(key).push({p,above,id:e.id,source:sourceOf(mark),value:mark.textContent.trim()})
   }
  }
  for(const entries of fingers.values()){
@@ -128,12 +129,15 @@ export function details(svg,piece,anchors,layout,locate){
   const neighbors=columns.get(column(p))
   const start=Math.max(...neighbors.map(q=>Math.max(sign*q.y+13,sign*(q[above?'above':'below']??q.y)+7,
    q.stemUp===above&&!q.whole?sign*(q.stemEnd??q.y+sign*30)+9:-Infinity)),sign*(above?p.staffTopY:p.staffTopY+44)+11)
-  entries.sort((a,b)=>sign*(a.p.y-b.p.y)).forEach(({value},i)=>{
+  entries.sort((a,b)=>sign*(a.p.y-b.p.y)).forEach(({value,id,source},i)=>{
    const y=sign*(start+i*13)
-   text('fingering',p.x,y+4,value,13,{'text-anchor':'middle'})
+   const ai=source==='ai'
+   text('fingering',p.x,y+4,ai?'AI '+value:value+(source==='manual'?'*':''),ai?11:13,
+    {'text-anchor':'middle','data-finger':id,fill:ai?'#7544ba':ink})
    for(const q of neighbors)q[above?'above':'below']=y+sign*9
   })
  }
+ if(!printed)return
  const marks=directions(piece),open=new Map(),occupied=new Map()
  const pos=at=>locate(Math.max(0,Math.min(at,piece.end-.000001)))
  const level=(i,t)=>{

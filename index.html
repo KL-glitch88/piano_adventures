@@ -25,6 +25,7 @@
 <label>Tempo <input id="bpm" type="number" min="30" max="220" value="72"> bpm</label>
 <div class="barControls"><button id="pickBars" aria-haspopup="dialog" title="Choose individual bars or ranges">Bars ▾</button><span id="barRange"><input type="number" min="1" aria-label="First bar" id="lo" value="1"> – <input type="number" id="hi" min="1" aria-label="Last bar"></span></div>
 <label><input id="loop" type="checkbox"> Loop</label><label><input id="metro" type="checkbox"> Click</label>
+<button id="rounds" aria-haspopup="dialog">Exercises</button>
 <button id="sound" aria-haspopup="dialog" aria-label="Sound settings"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 9h4l5-4v14l-5-4H3zM16 8q4 4 0 8M19 5q7 7 0 14"/></svg>Sound · <span id="soundLabel">Grand</span></button>
 <div id="guidePanel" class="row" hidden>
 <label id="leadLabel" hidden><input id="lead" type="checkbox" checked> Count-in</label>
@@ -39,7 +40,7 @@
 </div>
 </div>
 <div class="card sheet">
-<div class="strip row"><strong id="bar"></strong><button id="expandedBars" aria-haspopup="dialog">Bars ▾</button><span class="r">● Right</span><span class="l">● Left</span><span id="scoreinfo"></span><select id="notation" aria-label="Score view"><option value="learning">Learning View</option><option value="sheet">Sheet Music View</option></select><label><input type="checkbox" id="labels"> Note names</label><div id="scoreTools" role="group" aria-label="Sheet music size">
+<div class="strip row"><strong id="bar"></strong><button id="expandedBars" aria-haspopup="dialog">Bars ▾</button><span class="r">● Right</span><span class="l">● Left</span><span id="scoreinfo"></span><select id="notation" aria-label="Score view"><option value="learning">Learning View</option><option value="sheet">Sheet Music View</option></select><label><input type="checkbox" id="labels"> Note names</label><label title="Plain numbers are printed, AI marks are suggestions, * marks your edits"><input type="checkbox" id="fingers" checked> Fingering</label><div id="scoreTools" role="group" aria-label="Sheet music size">
 <button id="zoomOut" aria-label="Zoom out" title="Show more music">−</button>
 <output id="scaleValue" aria-label="Score zoom"></output>
 <button id="zoomIn" aria-label="Zoom in" title="Larger notes">+</button>
@@ -52,7 +53,7 @@
 </div>
 <div id="coach" hidden><strong id="coachStatus"></strong><button id="endCoach">End practice</button></div>
 <div id="stage"><div id="paper"><svg id="score"></svg><div id="cursor"></div></div></div>
-<div class="row strip"><span id="prompt"></span><span id="lastGem" hidden></span><b id="stats"></b></div>
+<div class="row strip"><b id="fingerHint"></b><span id="prompt"></span><span id="lastGem" hidden></span><b id="stats"></b></div>
 </div>
 <div class="keys"><div class="row"><small>88 KEYS</small><span id="device">Tap a key or connect a piano</span><select id="midiInput" aria-label="MIDI piano" hidden></select><button id="midi">Connect MIDI</button></div><div id="scroll"><div id="keyboard"></div></div></div>
 </section>
@@ -80,6 +81,13 @@
  <div class="transferBottom"><span role="alert" id="organiseError"></span> <button id="organiseSave" class="primary">Save changes</button></div>
 </dialog>
 </main>
+<dialog id="roundDialog" aria-label="Exercise practice"><form>
+<small>EXERCISE PRACTICE</small><h2></h2><p class="objective"></p><p class="today"></p>
+<div class="roundFields"></div>
+<p>Play along with the selected bars. Set reps to 0 to skip a hand. Each hand starts fresh. Meet the accuracy goal to increase tempo for the next repetition. Every completed attempt counts.</p>
+<p>Plain numbers are printed, AI numbers are suggestions and * marks your edits. MIDI scores notes and timing only in this mode.</p>
+<p role="alert"></p><div class="row"><button type="button" id="cancelRound">Cancel</button><button class="primary" id="beginRound">Start exercises</button></div>
+</form></dialog>
 <dialog id="barPicker" aria-labelledby="pickTitle">
  <small>PRACTICE STUDIO</small>
  <h2 id="pickTitle">Choose bars</h2>
