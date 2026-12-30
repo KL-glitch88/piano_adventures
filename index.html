@@ -17,7 +17,7 @@
 <section id="dashboard" hidden aria-label="Parent progress dashboard"></section>
 <div id="todayHome">
 <div class="heading"><div><small id="planDate"></small><h1>Today’s practice</h1></div>
-<div class="row"><button id="openDashboard">Progress</button><button id="managePlan">Parent Corner</button><button class="primary" id="addPlan">＋ Assignment</button></div></div>
+<div class="row"><button id="achievements">Achievements</button><button id="openDashboard">Progress</button><button id="managePlan">Parent Corner</button><button class="primary" id="addPlan">＋ Assignment</button></div></div>
 <div class="planLayout">
 <div><div id="planSummary"></div><div id="dailyCards"></div><section id="recommendations"></section></div>
 <aside id="weekPanel" class="card">
@@ -102,8 +102,24 @@
 <p id="targetError" role="alert"></p>
 <div class="row"><button type="button" id="cancelTarget">Cancel</button><button class="primary" id="saveTarget">Save target</button></div>
 </form></dialog>
+<dialog id="cabinet" aria-labelledby="awardTitle">
+<div class="awardHead"><div><small>PIANO ADVENTURES</small><h2 id="awardTitle">Achievements</h2><div id="awardCount"></div></div><button id="closeCabinet">Done</button></div>
+<div class="awardBody">
+<div class="row awardTabs"><button data-award-tab="pieceAwards">Mastery cabinet</button><button data-award-tab="skillAwards">Skill badges</button></div>
+<section id="pieceAwards">
+<p>Play the full piece with both hands. Wait for Notes has no speed limit. For timed awards, meet the higher of the piece and assignment targets. <span id="guideRule"></span></p>
+<p>Collect all three titles on one piece for Grand Maestro. Add three qualifying Performance Masters in total for Legendary Maestro.</p>
+<input type="search" id="awardSearch" placeholder="Find a piece or composer" aria-label="Find a piece or composer">
+<div id="masteryGrid"></div>
+</section><section id="skillAwards" hidden><p>Play full pieces with both hands. Timed badges require target speed. Each exercise counts once per library entry.</p>
+<div id="badgeGrid"></div></section></div></dialog>
 <dialog id="parentPlan" aria-labelledby="manageTitle">
 <div class="heading"><h2 id="manageTitle">Parent Corner</h2><button id="closeParent">Done</button></div>
+<details class="awardPrefs"><summary>Achievement settings</summary>
+<label><input type="checkbox" id="awardGuide"> Allow guide audio for future trophies and badges</label>
+<p>Changes leave earned awards in place. Older timed results did not record guide audio.</p>
+<button type="button" id="creditLegacy">Include older timed results at current piece targets</button>
+<p id="legacyStatus" role="status"></p></details>
 <button id="parentProgress">View progress report</button>
 <details id="coachPrefs"><summary>Practice recommendations</summary><form id="coachForm"><div class="taskFields"></div>
 <p>Three accurate takes at the same tempo can trigger a faster suggestion. Below the slowdown threshold, reduce by 10%. Otherwise, reduce by one step below the pass mark. These rules apply only to recommendations.</p>
@@ -195,7 +211,7 @@
   </svg>
   <div id="rankArt" aria-hidden="true"></div>
   <div id="stars" role="img"></div>
-  <h2 id="rank"></h2><p id="personalBest" role="status"></p>
+  <h2 id="rank"></h2><div id="earnedNow" role="status" hidden></div><p id="personalBest" role="status"></p>
  </div>
  <div class="report">
   <div class="metrics" id="waitMetrics"><div><b id="solved"></b>Notes completed</div><div><b id="mistakes"></b>Wrong notes</div></div>

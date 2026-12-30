@@ -1,3 +1,4 @@
+import {award,goal,initialise,setupAwards} from './achievements.js'
 import {rankIcon} from './rank-icon.js'
 import {setupPlanner} from './planner.js'
 import {perth,plans,tempo,rule,scope,done,record,due} from './routine.js'
@@ -151,6 +152,7 @@ function openBook(item,tab='studio'){
  $('mode').value='wait'
  switchTo(tab)
 }
+setupAwards(()=>books,notify,persist)
 const showToday=setupPlanner({
  list:()=>books,notify,
  save:async(old,item)=>{
@@ -223,6 +225,7 @@ const library=makeShelf({
 $('import').onclick=()=>{stop();$('form').reset();put('error','');put('picked','HOMR is the primary scan when both engines are present.');$('modal').showModal()}
 const versions=setupLibrary({list:()=>books,parse:parsePiece,notify,save:async(rows,open)=>{
  await commitBooks(db,rows)
+ for(const {item} of rows)if(initialise(item))persist(item)
  const saved=rows.map(r=>r.item),ids=new Set(saved.map(r=>r.id))
  books=[...saved,...books.filter(b=>!ids.has(b.id))]
  const first=saved[0]
@@ -714,7 +717,7 @@ function feedback(){
  const s=take.stats()
  put('stats',mode==='listen'?'':s.hits+' / '+s.total+' notes  ·  '+s.extra+(mode==='along'?' unmatched':' wrong'))
 }
-let guideNotes=[],guideIndex=0
+let guideNotes=[],guideIndex=0,usedGuide=false
 try{
  const prefs=JSON.parse(localStorage.getItem('pa-guide-1'))
  if(prefs){
@@ -735,6 +738,7 @@ function guideSettings(save=false){
 $('guideVolume').oninput=()=>guideSettings(true)
 $('guide').onchange=()=>{reset();guideSettings(true)}
 function reset(){
+ usedGuide=false
  $('lastGem').hidden=true
  stop();elapsed=0
  if(active){
@@ -1040,7 +1044,7 @@ function finish(){
   const context={
    mode:assessing?'performance':mode,hand:$('hand').value,bars:passage.label,
    kind:rounds?'exercise':session?'drill':chosen.length===a.measures.length?'whole':'part',
-   bpm:waiting?null:tempoBpm(),loop:$('loop').checked,full:chosen.length===a.measures.length,durationMs:Math.round(elapsed)
+   goal:waiting?null:goal(book,active),bpm:waiting?null:tempoBpm(),loop:$('loop').checked,full:chosen.length===a.measures.length,durationMs:Math.round(elapsed)
   }
   const now=Date.now()
   const result={...context,...g,time:now,revision:book.revision||1}
@@ -1049,6 +1053,7 @@ function finish(){
   $('personalBest').hidden=!feedbackText
   assignmentStatus()
   logTake(book,{...context,personalBest:result.personalBest,assignment:result.assignment,recommendation:active?.suggested?active.id:undefined,passed:result.passed},g,report,now)
+  award(books,book,book.takes[0],usedGuide)
   const msg=waiting?g.name+' · '+g.total+' notes · '+g.wrong+' wrong':
    g.name+' · '+g.accuracy+'% · '+g.hits+'/'+g.total+' notes · '+g.missed+' missed · '+g.wrong+' wrong · '+g.extra+' extra'+(g.mean===null?'':' · '+g.mean+' ms avg')+(g.expression?.percent!=null?' · Expression '+g.expression.percent+'%':'')
   if($('loop').checked){
@@ -1114,8 +1119,10 @@ function tick(now){
  if(mode==='along'){
   while(guideIndex<guideNotes.length&&guideNotes[guideIndex].at<=position){
    const n=guideNotes[guideIndex++],remaining=n.off-position
-   if(remaining>0&&+$('guideVolume').value)
+   if(remaining>0&&+$('guideVolume').value){
+    usedGuide=true
     audio.playNote(n.midi,remaining*60/tempoBpm(),n.velocity,audio.settings[n.hand]/100,false,true)
+   }
   }
   const upcoming=take.upcoming(position)
   if(upcoming!==take.next)highlight(upcoming)
@@ -1217,6 +1224,7 @@ try{
  db=await wait(request)
  books=await wait(db.transaction('pieces').objectStore('pieces').getAll())
 }catch{notify('Local storage unavailable. Export changes before leaving.')}
+for(const item of books)if(initialise(item))persist(item)
 if(!books.some(x=>x.id==='demo'))books.push(demo)
 openBook(books.find(x=>x.id!=='demo')||books[0])
 if(books.some(b=>plans(b).some(p=>!p.until||p.until>=perth())))switchTo('today')
