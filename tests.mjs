@@ -400,6 +400,27 @@ test('MIDI input selection isolates devices and handles zero velocity as a relea
  ports[1].onmidimessage({data:[145,64,0]})
  assert.deepEqual(events,[[64,86/127],64])
 })
+test('MIDI refresh preserves the selected listener and filters only same-device duplicates',()=>{
+ const hits=[],m=new MidiEngine({onNoteOn:n=>hits.push(n)})
+ assert.ok(m.attacks instanceof Map)
+ const a={id:'a',state:'connected'},b={id:'b',state:'connected'},c={id:'c',state:'disconnected'}
+ m.access={inputs:new Map([a,b,c].map(p=>[p.id,p]))}
+ m.selectInput('a')
+ const listener=a.onmidimessage
+ const note={data:[144,60,90],timeStamp:100}
+ listener(note)
+ b.onmidimessage=c.onmidimessage=()=>hits.push(-1)
+ m._bindInputs()
+ assert.equal(b.onmidimessage,null)
+ assert.equal(c.onmidimessage,null)
+ assert.equal(a.onmidimessage,listener)
+ a.onmidimessage(note)
+ assert.deepEqual(hits,[60])
+ m.selectInput('b')
+ assert.equal(a.onmidimessage,null)
+ b.onmidimessage(note)
+ assert.deepEqual(hits,[60,60])
+})
 test('Performance checks release length, touch contrasts and slurred transitions',()=>{
  const marks=[{staccato:true},{tenuto:true},{accent:true},{},{},{}]
  const events=new Map(marks.map((m,i)=>[i,{marks:m,i,voice:'1',legato:i===3}]))

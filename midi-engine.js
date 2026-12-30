@@ -9,6 +9,7 @@ export class MidiEngine {
     this.onStatusChange = onStatusChange || (() => {});
     this.access = null;
     this.connectedDevices = []; this.active=new Map();
+    this.attacks=new Map()
   }
 
   isSupported() {
@@ -62,10 +63,13 @@ export class MidiEngine {
     const current=ports.find(p=>p.id===this.inputId)||ports[0]
     this.inputId=current?.id
     devices.push(...ports.map(input=>input.name || 'MIDI Keyboard'))
+    for(const input of this.access.inputs.values()){
+      if(input!==current)input.onmidimessage=null
+    }
     if(current!==this.input){
       if(this.input)this.input.onmidimessage=null
       this.input=current
-      this.attacks=new Map()
+      this.attacks.clear()
       if(current)current.onmidimessage=msg=>{
         if(current===this.input)this._handleMessage(msg)
       }
