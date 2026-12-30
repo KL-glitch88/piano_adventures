@@ -1,3 +1,4 @@
+import {modes,best,badge} from './routine.js'
 import {sharePiece} from './sharing.js'
 import {fields,details,matches,multi,split,clean,fold,statuses,metadata,parseCatalogue,suggestion} from './catalogue.js'
 import {readScore} from './score.js'
@@ -144,6 +145,15 @@ export function makeShelf({list,save,open,history,versions,remove,notify}){
    for(const tag of [...d.collections,...d.tags].slice(0,4))add(badges,'span',tag)
    const stats=add(info,'p',[d.last?'Last '+shortDate(d.last):'',d.best!=null?'Best '+d.best+'%':'',b.bpm+' bpm'].filter(Boolean).join(' · '))
    stats.title='Best full-piece accuracy with both hands on this score revision'
+   const records=Object.keys(modes).map(mode=>{
+    const rank=best(b,{mode,hand:'both',bars:''})
+    return rank?modes[mode]+' · '+badge(rank):''
+   }).filter(Boolean)
+   if(records.length){
+    const panel=add(info,'div','','pieceRanks')
+    add(panel,'b','Full piece · Both hands')
+    for(const text of records)add(panel,'div',text)
+   }
    const actions=add(card,'div','','shelfActions')
    button(actions,'Open studio',()=>open(b),'primary')
    button(actions,'Details',()=>edit([b]))
