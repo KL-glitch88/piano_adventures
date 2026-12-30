@@ -167,7 +167,9 @@ const showToday=setupPlanner({
   $('assignmentBar').hidden=false
   assignedBpm=tempo(active)
   $('bpm').value=tempoBpm()
-  draw();reset();start()
+  $('backToday').before($('play'))
+  draw();reset()
+  sheet.scrollIntoView({block:'start'})
  }
 })
 function assignmentStatus(){
@@ -177,7 +179,9 @@ function assignmentStatus(){
 }
 $('backToday').onclick=()=>switchTo('today')
 function switchTo(tab){
+ if(sheet.classList.contains('expanded'))expandMusic(false)
  if(active){
+  playHome.after($('play'),$('reset'))
   active=null;assignedBpm=null
   $('bpm').value=book.bpm
   $('assignmentBar').hidden=true
@@ -589,7 +593,8 @@ function expandMusic(expand){
  document.body.classList.toggle('reading',expand)
  $('expandScore').setAttribute('aria-pressed',String(expand))
  put('expandScore',expand?'Close':'Expand')
- if(expand)$('scoreTools').append($('reset'),$('play'))
+ if(active)$('backToday').before($('play'))
+ else if(expand)$('scoreTools').append($('reset'),$('play'))
  else playHome.after($('play'),$('reset'))
  resizeMusic()
  if(!expand){
@@ -833,7 +838,7 @@ function showWaitGrade(g){
   'Diamond! Every note was right.')
  for(const [i,gem] of gems.entries()){
   const row=el($('levels'),'div','')
-  el(row,'b',active?gem.name:(5-i)+'★ '+gem.name)
+  rankIcon(el(row,'b',active?gem.name:(5-i)+'★ '+gem.name),'wait',gem.name)
   const from=i?gems[i-1].limit+1:0
   el(row,'span',(i===0?'0':Number.isFinite(gem.limit)?from+'–'+gem.limit:from+'+')+' wrong')
  }
@@ -843,7 +848,7 @@ function showGrade(g,report){
  $('result').classList.toggle('waitAward',waiting)
  $('levels').replaceChildren()
  $('rankArt').replaceChildren()
- rankIcon($('rankArt'),$('mode').value,g.name)
+ if(!waiting)rankIcon($('rankArt'),$('mode').value,g.name)
  $('result').classList.toggle('concertAward',assessing)
  $('technique').replaceChildren()
  $('technique').hidden=$('performanceRule').hidden=!g.expression
@@ -984,7 +989,7 @@ function prepareReport(waiting,report){
  $('analysis').open=false
  $('heatScore').replaceChildren()
  $('analysis').ontoggle=()=>{if(!$('analysis').open)stopReplay()}
- $('again').onclick=()=>{stopReplay();$('result').close();start()}
+ $('again').onclick=()=>{stopReplay();$('result').close();if(active)reset();else start()}
  if(waiting)return
  const bpm=tempoBpm()
  $('mine').disabled=!recording.length
@@ -1024,6 +1029,7 @@ function prepareReport(waiting,report){
 
 function finish(){
  stop();finishAt=1
+ if(!$('loop').checked&&sheet.classList.contains('expanded'))expandMusic(false)
  let loopGrade,loopRank
  if(mode!=='listen'){
   const waiting=mode==='wait'
@@ -1215,3 +1221,4 @@ if(!books.some(x=>x.id==='demo'))books.push(demo)
 openBook(books.find(x=>x.id!=='demo')||books[0])
 if(books.some(b=>plans(b).some(p=>!p.until||p.until>=perth())))switchTo('today')
 setupOffline(notify)
+if(midi.isSupported())void midi.connect()

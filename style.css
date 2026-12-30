@@ -548,3 +548,9 @@ body.reading :is(header,#work>.heading,#notice,.keys){display:none}
  #dashboard .reportGrid>div>.insight{break-inside:avoid}
  #dashboard .reportKpis{break-inside:avoid}
 }
+
+.pieceRanks>div{display:flex;align-items:center;min-height:32px;overflow-wrap:anywhere}
+.rankIcon[data-mode="wait"]{background:none;display:inline-grid;place-items:center;filter:drop-shadow(0 1px 1px #17344b55)}
+.rankIcon svg{width:100%;height:auto}
+#assignmentBar #play{background:var(--teal);color:white}
+#assignmentText{min-width:0;flex:1}

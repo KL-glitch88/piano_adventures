@@ -57,15 +57,26 @@ export function sharePiece(b){
    if(current!==version)return
    file=result
    save.disabled=false
-   showShare(navigator.share&&navigator.canShare?.({files:[file]}))
+   showShare(!!navigator.share&&(!navigator.canShare||navigator.canShare({files:[file]})))
    info.textContent=label(b)+' · '+file.name+' · '+Math.ceil(file.size/1024)+' KB'+(send.hidden?' · Download to share from Files.':'')
   }catch(err){if(current===version)info.textContent=err.message}
  }
  send.onclick=async()=>{
-  try{await navigator.share({files:[file]})}
-  catch(err){if(err.name!=='AbortError')info.textContent='Sharing unavailable. Download the ZIP and share it from Files.'}
+  const current=version,ready=file
+  send.disabled=pdf.disabled=true
+  try{await navigator.share({files:[ready],title:ready.name})}
+  catch(err){
+   if(current!==version||err.name==='AbortError')return
+   showShare(false)
+   download(ready)
+   info.textContent='Your browser blocked ZIP sharing. Check Downloads for '+ready.name+' and share it from Files. If missing, tap Download ZIP.'
+  }finally{
+   if(current===version)send.disabled=pdf.disabled=false
+  }
  }
- save.onclick=()=>{
+ send.disabled=pdf.disabled=false
+ save.onclick=()=>download(file)
+ function download(file){
   const a=document.createElement('a')
   a.href=URL.createObjectURL(file);a.download=file.name;a.click()
   setTimeout(()=>URL.revokeObjectURL(a.href),60000)

@@ -15,7 +15,17 @@ export class MidiEngine {
     return typeof navigator !== 'undefined' && typeof navigator.requestMIDIAccess === 'function';
   }
 
-  async connect() {
+  connect() {
+    if(this.pending)return this.pending
+    if(this.access){
+      this._bindInputs()
+      return Promise.resolve(true)
+    }
+    this.pending=this._request().finally(()=>{this.pending=null})
+    return this.pending
+  }
+
+  async _request() {
     if (!this.isSupported()) {
       this.onStatusChange({
         connected: false,
@@ -51,11 +61,13 @@ export class MidiEngine {
     const ports=[...this.access.inputs.values()].filter(p=>p.state==='connected')
     const current=ports.find(p=>p.id===this.inputId)||ports[0]
     this.inputId=current?.id
-    for (const input of this.access.inputs.values()) {
-      input.onmidimessage=null
-      if (input.state === 'connected') {
-        devices.push(input.name || 'MIDI Keyboard');
-        if(input===current)input.onmidimessage = (msg) => this._handleMessage(msg);
+    devices.push(...ports.map(input=>input.name || 'MIDI Keyboard'))
+    if(current!==this.input){
+      if(this.input)this.input.onmidimessage=null
+      this.input=current
+      this.attacks=new Map()
+      if(current)current.onmidimessage=msg=>{
+        if(current===this.input)this._handleMessage(msg)
       }
     }
     this.connectedDevices = devices;
@@ -98,10 +110,15 @@ export class MidiEngine {
     if (cmd === 0xb0 && data1 === 64) {
       this.onSustain?.(data2 >= 64, event.timeStamp)
     } else if (cmd === 0x90 && data2 > 0) {
-      // Note On
+      // Layered voices can send the same attack on several channels.
+      // A release always permits a new attack, even for very fast repeats.
+      const time=event.timeStamp??performance.now()
+      const previous=this.attacks.get(data1)
+      if(previous!=null&&time>=previous&&time-previous<18)return
+      this.attacks.set(data1,time)
       this.onNoteOn(data1, data2 / 127, event.timeStamp);
     } else if (cmd === 0x80 || (cmd === 0x90 && data2 === 0)) {
-      // Note Off
+      this.attacks.delete(data1)
       this.onNoteOff(data1, event.timeStamp);
     }
   }
