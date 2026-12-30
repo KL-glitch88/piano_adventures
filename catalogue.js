@@ -2,7 +2,9 @@ export const fields={
  title:'Title',composer:'Composer',examBoard:'Exam board',syllabus:'Syllabus',grade:'Grade',
  book:'Book',series:'Series',list:'List',pieceNumber:'Piece no.',category:'Category',
  arranger:'Arranger',publisher:'Publisher',year:'Year',period:'Period',style:'Style',
- tags:'Tags',collections:'Collections',status:'Practice status',technique:'Technique',practiceNotes:'Practice tips'
+ tags:'Tags',collections:'Collections',status:'Practice status',technique:'Technique',practiceNotes:'Practice tips',
+ exercise:'Exercise number',targetFingers:'Target fingers',startTempo:'Starting BPM',targetTempo:'Target BPM',
+ dailyRepetitions:'Daily reps per hand',difficulty:'Practice difficulty (1–5)'
 }
 export const personal=['collections','status']
 export const statuses=['Not started','Learning','Developing','Polishing','Performance ready','Mastered','Archived']

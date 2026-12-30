@@ -1,6 +1,6 @@
 const modes={wait:'Wait for notes',along:'Play along',performance:'Performance'}
 const hands={both:'Both hands',rh:'Right hand',lh:'Left hand'}
-const kinds={whole:'Full piece',part:'Selected bars',drill:'Smart Practice'}
+const kinds={whole:'Full piece',part:'Selected bars',drill:'Smart Practice',exercise:'Exercises'}
 const dateTime=new Intl.DateTimeFormat('en-AU',{day:'numeric',month:'short',year:'numeric',hour:'numeric',minute:'2-digit'})
 const day=new Intl.DateTimeFormat('en-AU',{dateStyle:'short'})
 const limit=500

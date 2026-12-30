@@ -24,8 +24,84 @@ function el(parent,tag,t,fn){
  parent.append(n);return n
 }
 import {analyse,display,drills,advance} from './practice-report.js'
+import {plan as exercisePlan,configure,fingerEditor} from './exercises.js'
+let rounds=null,restTimer=null
+try{$('fingers').checked=localStorage.getItem('pa-fingers')!=='off'}catch{}
+$('fingers').onchange=()=>{
+ try{localStorage.setItem('pa-fingers',$('fingers').checked?'on':'off')}catch{}
+ resizeMusic()
+}
+function showFingers(group){
+ const svg=$('score')
+ for(const node of svg.querySelectorAll('.activeFinger'))node.classList.remove('activeFinger')
+ const hints=[]
+ if($('fingers').checked)for(const n of group){
+  for(const node of svg.querySelectorAll('[data-finger="'+n.ids[0]+'"]')){
+   node.classList.add('activeFinger')
+   hints.push(n.hand.toUpperCase()+' '+midiToPitch(n.midi)+' · '+node.textContent)
+  }
+ }
+ put('fingerHint',hints.join(' / '))
+}
+$('cancelRound').onclick=()=>$('roundDialog').close()
+$('rounds').onclick=()=>{
+ if(playing||session||rounds)return
+ const today=(book.takes||[]).filter(t=>t.kind==='exercise'&&t.revision===(book.revision||1)&&new Date(t.time).toDateString()===new Date().toDateString())
+ const available=k=>passage.notes(k).length>0
+ configure($('roundDialog'),details(book),book.roundSettings,available,today,options=>{
+  book.roundSettings=options
+  persist(book)
+  rounds={run:exercisePlan(options),hand:$('hand').value,mode:$('mode').value,loop:$('loop').checked}
+  $('loop').checked=false
+  $('mode').value='along'
+  $('coach').hidden=false
+  prepareRound()
+  start()
+ })
+}
+function prepareRound(){
+ $('hand').value=rounds.run.hand
+ $('bpm').value=rounds.run.bpm
+ put('coachStatus',rounds.run.status)
+ draw();reset()
+}
+function closeRounds(){
+ const {hand,mode,loop,run}=rounds
+ rounds=null
+ $('coach').hidden=true
+ $('hand').value=hand
+ $('mode').value=mode
+ $('loop').checked=loop
+ $('bpm').value=book.bpm
+ draw();reset()
+ put('stats',run.summary)
+}
+function cancelRest(){
+ if(restTimer===null)return
+ clearInterval(restTimer)
+ restTimer=null
+ if(rounds)put('coachStatus',rounds.run.status)
+}
+function nextRound(grade){
+ const {run}=rounds
+ if(!run.advance(grade.accuracy)){
+  closeRounds()
+  put('prompt','Exercises complete')
+  return
+ }
+ prepareRound()
+ const end=Date.now()+book.roundSettings.rest*1000
+ function countdown(){
+  if(document.hidden||document.querySelector('dialog[open]')){cancelRest();return}
+  const seconds=Math.ceil((end-Date.now())/1000)
+  if(seconds<=0){cancelRest();start();return}
+  put('coachStatus',grade.accuracy+'% · Rest '+seconds+'s · Next '+run.status)
+ }
+ restTimer=setInterval(countdown,200)
+ countdown()
+}
 let session=null,recording=[],held=new Map(),replayFrame
-const tempoBpm=()=>session?session.tempos[session.step]:book.bpm
+const tempoBpm=()=>rounds?rounds.run.bpm:session?session.tempos[session.step]:book.bpm
 let phraseStart=null
 let toastTimer
 function notify(t){put('toast',t);$('toast').hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').hidden=true,4500)}
@@ -81,6 +157,7 @@ function switchTo(tab){
  if(tab==='library')library()
 }
 function viewHistory(entry){
+ cancelRest()
  if(playing)start()
  stopReplay()
  openHistory(entry,!!db)
@@ -311,6 +388,10 @@ function review(i){
      for(const h of hands)el(pick,'option',h==='rh'?'Right':'Left').value=h
      pick.value=ev.hand
      pick.className=ev.hand[0]
+     fingerEditor(cell,ev,s===a,()=>{
+      undo.push(book.xml);redo=[]
+      updateXml(new XMLSerializer().serializeToString(a.doc))
+     })
      curveControls(cell,ev,s===a)
      pick.disabled=s!==a||ev.stop
      pick.onchange=()=>{
@@ -409,7 +490,7 @@ function readRange(){
  setBars(allBars().slice(first-1,last))
 }
 function jump(i){
- if(playing||session)return
+ if(playing||session||rounds)return
  if(passage.multiple){
   $('pickBars').click()
   $('barGrid').children[i]?.focus()
@@ -499,7 +580,7 @@ function draw(){
  const virtual=zoom?Math.floor(available/scale):Math.min(1060,Math.round(available/scale))
 
  const hand=$('hand').value
- layout=renderScore($('score'),a,{printed:$('notation').value==='sheet',containerWidth:virtual,showLabels:$('labels').checked,showRH:hand!=='lh',showLH:hand!=='rh',
+ layout=renderScore($('score'),a,{showFingers:$('fingers').checked,printed:$('notation').value==='sheet',containerWidth:virtual,showLabels:$('labels').checked,showRH:hand!=='lh',showLH:hand!=='rh',
  selectedBars:chosen.length<a.measures.length||$('loop').checked?new Set(chosen):null,
  onMeasureClick:jump,
  onNoteClick:info=>{
@@ -536,6 +617,7 @@ function draw(){
    const tt=document.createElementNS(ns,'title');tt.textContent='Tied continuation · hold the previous key';group.append(tt)
   }
  }
+ if(take)showFingers(take.group(take.next))
 }
 function seek(){
  const where=getPlayheadCoords(layout,passage.original(position),$('score'))
@@ -555,6 +637,7 @@ function seek(){
  if(where.x<stage.scrollLeft||where.x>stage.scrollLeft+stage.clientWidth-40)stage.scrollLeft=Math.max(0,where.x-110)
 }
 function stop(){
+ cancelRest()
  if(playing)for(const event of held.values())event.end=Math.min(position,passage.length)
  held.clear()
  if(assessing&&playing&&position<passage.length){
@@ -572,6 +655,7 @@ function highlight(next){
  for(const k of keys.values())k.classList.remove('lh','rh')
  take.next=next
  const group=take.group(next)
+ showFingers(group)
  for(const n of group)keys.get(n.midi)?.classList.add(n.hand)
  return group
 }
@@ -637,6 +721,7 @@ function localSamples(){
  return guideNotes.length&&+$('guideVolume').value?guideNotes:null
 }
 async function start(looping=false){
+ cancelRest()
  if(!playing&&assessing&&!midi.connectedDevices.length){
   const before=generation
   await midi.connect()
@@ -649,7 +734,7 @@ async function start(looping=false){
  }
  if(finishAt||!take)reset()
  if(!take.notes.length){notify('No playable notes for this hand in the selected bars.');return}
- audio.ensureContext();playing=true;put('play','Ⅱ Pause')
+ audio.ensureContext();playing=true;$('rounds').disabled=true;put('play','Ⅱ Pause')
  for(const id of ['midiInput','melody','notation','hand','mode','lo','hi','bpm','loop','labels','lead','guide'])$(id).disabled=true
  if(mode==='listen'||guideNotes.length){
   const run=++generation
@@ -780,7 +865,8 @@ for(const [i,r] of ranks.entries()){
 }
 const locked=['mode','lo','hi','bpm','hand','loop','pickBars','expandedBars']
 function lockCoach(){
- for(const id of locked)$(id).disabled=!!session
+ for(const id of locked)$(id).disabled=!!session||!!rounds
+ $('rounds').disabled=!!session||!!rounds||playing
 }
 function loadDrill(){
  const {queue,index,tempos,step,streak}=session
@@ -791,6 +877,7 @@ function loadDrill(){
  reset();draw();focusBar=-1;seek()
 }
 function exitCoach(){
+ if(rounds)return closeRounds()
  if(!session)return
  const {original}=session
  session=null
@@ -888,7 +975,7 @@ function finish(){
   const report=waiting?null:analyse(take,tempoBpm(),passage,chosen)
   logTake(book,{
    mode:assessing?'performance':mode,hand:$('hand').value,bars:passage.label,
-   kind:session?'drill':chosen.length===a.measures.length?'whole':'part',
+   kind:rounds?'exercise':session?'drill':chosen.length===a.measures.length?'whole':'part',
    bpm:waiting?null:tempoBpm(),loop:$('loop').checked
   },g,report)
   const msg=waiting?g.name+' · '+g.total+' notes · '+g.wrong+' wrong':
@@ -896,11 +983,12 @@ function finish(){
   if($('loop').checked){
    const badge='★'.repeat(g.stars)+' '+g.name
    loopGrade=waiting?badge+' · '+g.wrong+' wrong':badge+' · '+g.accuracy+'%'+(g.mean===null?'':' · '+g.mean+' ms')+(g.expression?.percent!=null?' · Expression '+g.expression.percent+'%':'')
-  }else showGrade(g,report)
+  }else if(!rounds)showGrade(g,report)
   put('stats',msg);put('prompt','Take complete')
   const tempo=waiting?'':' · '+tempoBpm()+' bpm'
   book.history.unshift($('mode').selectedOptions[0].text+' · bars '+passage.label+tempo+' · '+msg)
   book.history.length=Math.min(book.history.length,20);persist(book)
+  if(rounds)return nextRound(g)
  }else put('prompt','Playback complete')
  if($('loop').checked){
   reset();start(true)

@@ -91,7 +91,7 @@ export function staffBounds(measure){
  */
 export function renderScore(svgEl, piece, options = {}) {
   const {
-    printed=false,
+    printed=false,showFingers=true,
     showLabels = true,
     showRH = true,
     showLH = true,
@@ -142,6 +142,9 @@ export function renderScore(svgEl, piece, options = {}) {
   if(printed)for(const b of bounds){
     b.top=Math.min(b.top,-86)
     b.bottom=Math.max(b.bottom+gap-GRAND_GAP,STAFF_HEIGHT+gap+120)
+  }
+  if(showFingers&&piece.notes.some(e=>e.node.querySelector('technical > fingering'))){
+    for(const b of bounds){b.top-=48;b.bottom+=48}
   }
   let totalHeight=TOP_PADDING
   for(const row of systems){
@@ -509,10 +512,10 @@ export function renderScore(svgEl, piece, options = {}) {
 
   if(printed)engrave(svgEl,piece,anchors,layout)
   drawMarkings(anchors,layout)
-  if(printed)details(svgEl,piece,anchors,layout,at=>{
+  if(printed||showFingers)details(svgEl,piece,anchors,layout,at=>{
    const m=layout.measures[barAt(layout.measures,at)]
    return {i:m.systemIndex,x:xAt(m,at-m.at)}
-  })
+  },printed,showFingers)
   drawCurves(svgEl,piece.curves||[],anchors,layout)
   return layout;
 }
