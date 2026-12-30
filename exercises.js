@@ -81,6 +81,7 @@ export function fingerEditor(cell,event,editable,save){
    if(!pick.value){
     const tech=mark.parentElement,notations=tech.parentElement
     mark.remove()
+    if(!note.querySelector('technical > fingering'))note.append(note.ownerDocument.createComment('pa:no-fingering'))
     if(!tech.children.length)tech.remove()
     if(!notations.children.length)notations.remove()
    }else{

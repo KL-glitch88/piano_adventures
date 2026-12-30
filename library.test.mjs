@@ -18,6 +18,29 @@ try{
  const click=id=>page.click('#'+id)
  const wait=()=>page.waitForSelector('#closeTransfer:enabled')
  const score=exercise().replace('Five-finger warm-up','Library test')
+ const checks=await page.evaluate(async xml=>{
+  const {previewUpgrade}=await import('./library-tools.js')
+  const {readScore}=await import('./score.js')
+  const score=readScore(xml)
+  const fingers='<notations><technical><fingering>3</fingering></technical></notations>'
+  const serialize=()=>new XMLSerializer().serializeToString(score.doc)
+  score.notes[1].node.insertAdjacentHTML('beforeend',fingers)
+  const original=serialize()
+  score.notes[1].node.querySelector('notations').remove()
+  score.notes[0].node.querySelector('step').textContent='B'
+  score.notes[2].node.insertAdjacentHTML('beforeend',fingers.replace('3','4'))
+  const old={xml:serialize(),original,edited:true,revision:4,history:['test'],takes:[{revision:4}],seen:[0],
+   custom:{difficulty:'2'},roundSettings:{rh:2},library:{book:'My book'},bpm:82}
+  const next={xml:xml.replaceAll('</note>',fingers+'</note>'),report:{status:'verified'},library:{difficulty:'5',book:'Other',targetTempo:'96'}}
+  const {item}=previewUpgrade(old,next)
+  const notes=readScore(item.xml).notes
+  return [notes[0].pitches[0],...notes.slice(0,4).map(e=>e.node.querySelector('fingering')?.textContent||''),
+   item.library.book,item.custom.difficulty,item.library.targetTempo,item.takes[0].revision,item.revision,item.history[0],
+   item.roundSettings.rh,item.bpm,item.seen[0],item.versions[0].xml===old.xml,
+   !!previewUpgrade(item,next).item,!!previewUpgrade(old,{...next,report:null}).item,
+   !!previewUpgrade(old,{...next,xml:next.xml.replace('<beats>4','<beats>3')}).item]
+ },score)
+ assert.deepEqual(checks,['B4','','','4','3','My book','2','96',4,4,'test',2,82,0,true,false,false,false])
  const load=async xml=>{
   await click('import')
   await page.setInputFiles('#files',{name:'test.musicxml',mimeType:'application/xml',buffer:Buffer.from(xml)})
