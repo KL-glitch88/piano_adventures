@@ -10,9 +10,20 @@
 <link rel="preload" href="Bravura.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="style.css"></head><body>
 <header><div class="wrap top"><div class="brand"><svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#edbf7a"/><path stroke="#132b37" stroke-width="2" d="M7 7v18m6-18v18m6-18v18m6-18v18"/><path stroke="#132b37" stroke-width="5" d="M13 7v10m6-10v10"/></svg>Piano Adventures</div>
-<nav><button id="studio">Studio</button><button id="review">Review <span id="flags"></span></button><button id="library">Library</button><button id="installApp" hidden aria-label="Install Piano Adventures" title="Install Piano Adventures"><svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg><span>Install</span></button></nav>
+<nav><button id="today">Today</button><button id="studio">Studio</button><button id="review">Review <span id="flags"></span></button><button id="library">Library</button><button id="installApp" hidden aria-label="Install Piano Adventures" title="Install Piano Adventures"><svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg><span>Install</span></button></nav>
 <button id="import">＋ Import score</button></div></header>
 <main class="wrap">
+<section id="planner" hidden>
+<div class="heading"><div><small id="planDate"></small><h1>Today’s practice</h1></div>
+<div class="row"><button id="managePlan">Parent Corner</button><button class="primary" id="addPlan">＋ Assignment</button></div></div>
+<div class="planLayout">
+<div><div id="planSummary"></div><div id="dailyCards"></div></div>
+<aside id="weekPanel" class="card">
+<div class="row"><button id="weekBack" aria-label="Previous week">‹</button><strong id="weekTitle"></strong><button id="weekNext" aria-label="Next week">›</button></div>
+<div id="weekGrid"></div><div id="weekStats"></div>
+<button id="thisWeek">This week</button>
+</aside></div>
+</section>
 <section id="work">
 <div class="heading"><div><small id="kicker"></small> <span id="status" class="badge"></span><h1 id="title"></h1><div id="subtitle"></div></div>
 <div class="row"><select hidden id="pinSwitch" aria-label="Switch pinned piece"></select><button id="progressBtn">History</button><button id="pdf" hidden>Original PDF ↗</button><button id="download">↓ MusicXML</button></div></div>
@@ -51,6 +62,7 @@
 <button id="expandScore" aria-pressed="false">Expand</button>
 </div>
 </div>
+<div id="assignmentBar" hidden><span id="assignmentText"></span><button id="backToday">Back to Today</button></div>
 <div id="coach" hidden><strong id="coachStatus"></strong><button id="endCoach">End practice</button></div>
 <div id="stage"><div id="paper"><svg id="score"></svg><div id="cursor"></div></div></div>
 <div class="row strip"><b id="fingerHint"></b><span id="prompt"></span><span id="lastGem" hidden></span><b id="stats"></b></div>
@@ -81,6 +93,39 @@
  <div class="transferBottom"><span role="alert" id="organiseError"></span> <button id="organiseSave" class="primary">Save changes</button></div>
 </dialog>
 </main>
+<dialog id="parentPlan" aria-labelledby="manageTitle">
+<div class="heading"><h2 id="manageTitle">Parent Corner</h2><button id="closeParent">Done</button></div>
+<p>Manage recurring assignments. Completed days stay in the weekly calendar.</p>
+<button class="primary" id="newPlan">＋ Add assignment</button><div id="planList"></div>
+</dialog>
+<dialog id="editPlan" aria-labelledby="taskTitle">
+<form id="taskForm">
+<small>PARENT CORNER</small><h2 id="taskTitle">New assignment</h2>
+<label>Piece<select id="taskPiece" required></select></label>
+<div class="taskFields">
+<label>Practice mode<select id="taskMode"><option value="wait">Wait for notes</option><option value="along">Play along</option><option value="performance">Performance · MIDI</option></select></label>
+<label>Bars · blank for full piece<input id="taskBars" placeholder="All or e.g. 1–4, 8"></label>
+</div>
+<fieldset><legend>Daily repetitions · 0 skips a hand</legend><div class="taskFields hands">
+<label>Right hand<input type="number" id="repRh" min="0" max="50" required></label>
+<label>Left hand<input type="number" id="repLh" min="0" max="50" required></label>
+<label>Both hands<input type="number" id="repBoth" min="0" max="50" required></label>
+</div></fieldset>
+<div class="taskFields" id="taskTempo">
+<label>Starting BPM<input id="taskStart" type="number" min="30" max="220" required></label>
+<label>Target BPM<input id="taskTarget" type="number" min="30" max="220" required></label>
+</div>
+<p id="tempoHelp">Each counted repetition raises the next tempo by 5 BPM up to the target. Set equal tempos for a fixed pace.</p>
+<div class="taskFields">
+<label class="checkRule"><input type="checkbox" id="taskCheck" checked> Require a pass</label>
+<label><span id="limitTitle"></span><input type="number" id="taskLimit" required min="0"></label>
+</div>
+<fieldset><legend>Practice days · Perth time</legend><div id="taskDays"></div></fieldset>
+<div class="taskFields"><label>First day<input type="date" id="taskFrom" required></label><label>Last day · optional<input type="date" id="taskUntil"></label></div>
+<label>Teacher’s instructions<textarea id="taskNotes" maxlength="600" rows="2"></textarea></label>
+<p role="alert" id="taskError"></p>
+<div class="row"><button type="button" id="cancelPlan">Cancel</button><button id="savePlan" class="primary">Save assignment</button></div>
+</form></dialog>
 <dialog id="roundDialog" aria-label="Exercise practice"><form>
 <small>EXERCISE PRACTICE</small><h2></h2><p class="objective"></p><p class="today"></p>
 <div class="roundFields"></div>
@@ -124,7 +169,7 @@
    <path fill="#fff" d="M26 1 29 13 41 16 29 19 26 31 23 19 11 16 23 13ZM95 39 97 46 104 48 97 50 95 57 93 50 86 48 93 46Z"/>
   </svg>
   <div id="stars" role="img"></div>
-  <h2 id="rank"></h2>
+  <h2 id="rank"></h2><p id="personalBest" role="status"></p>
  </div>
  <div class="report">
   <div class="metrics" id="waitMetrics"><div><b id="solved"></b>Notes completed</div><div><b id="mistakes"></b>Wrong notes</div></div>
@@ -134,7 +179,7 @@
   <details id="coaching" hidden>
    <summary id="coachingTitle"></summary>
    <div id="coachingRows"></div>
-   <p>These tips do not affect stars. Touch uses MIDI velocity (1–127). A difference of 5 is a guide. Pedal checks use on/off changes within 220 ms of the marking.</p>
+   <p>These tips do not affect your rank. Touch uses MIDI velocity (1–127). A difference of 5 is a guide. Pedal checks use on/off changes within 220 ms of the marking.</p>
   </details>
   <p id="goal"></p>
   <section class="alongOnly" id="insights">
@@ -152,7 +197,7 @@
    </details>
   </section>
   <details id="rubric"><summary>How to earn stars</summary>
-   <p id="performanceRule" hidden>Performance stars also require expression scores of 90% for five, 75% for four, 60% for three or 40% for two. Only measurable checks count.</p>
+   <p id="performanceRule" hidden>Performance also requires expression scores of 90% for Master, 75% for Expert, 60% for Rising Star or 40% for Explorer. Only measurable checks count.</p>
    <div id="levels"></div>
    <p id="waitHelp">Take your time. Only wrong key presses count, including repeating a note you already played in a chord. You can play chord notes in any order.</p>
    <p class="alongOnly">Accuracy is correct notes divided by expected notes plus extra presses. A wrong key in place of a note counts once. A corrected mistake counts as an extra press.</p>

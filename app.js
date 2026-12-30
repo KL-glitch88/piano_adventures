@@ -1,3 +1,5 @@
+import {setupPlanner} from './planner.js'
+import {perth,plans,tempo,rule,scope,done,record,due} from './routine.js'
 import {makeShelf,applyCatalogue} from './shelf.js'
 import {details,metadata} from './catalogue.js'
 import {setupLibrary,commitBooks} from './library-tools.js'
@@ -45,8 +47,8 @@ function showFingers(group){
 }
 $('cancelRound').onclick=()=>$('roundDialog').close()
 $('rounds').onclick=()=>{
- if(playing||session||rounds)return
- const today=(book.takes||[]).filter(t=>t.kind==='exercise'&&t.revision===(book.revision||1)&&new Date(t.time).toDateString()===new Date().toDateString())
+ if(playing||session||rounds||active)return
+ const today=(book.takes||[]).filter(t=>t.kind==='exercise'&&t.revision===(book.revision||1)&&perth(t.time)===perth())
  const available=k=>passage.notes(k).length>0
  configure($('roundDialog'),details(book),book.roundSettings,available,today,options=>{
   book.roundSettings=options
@@ -100,8 +102,9 @@ function nextRound(grade){
  restTimer=setInterval(countdown,200)
  countdown()
 }
+let active=null,assignedBpm=null,elapsed=0,runningSince=null
 let session=null,recording=[],held=new Map(),replayFrame
-const tempoBpm=()=>rounds?rounds.run.bpm:session?session.tempos[session.step]:book.bpm
+const tempoBpm=()=>assignedBpm??(rounds?rounds.run.bpm:session?session.tempos[session.step]:book.bpm)
 let phraseStart=null
 let toastTimer
 function notify(t){put('toast',t);$('toast').hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').hidden=true,4500)}
@@ -147,10 +150,43 @@ function openBook(item,tab='studio'){
  $('mode').value='wait'
  switchTo(tab)
 }
+const showToday=setupPlanner({
+ list:()=>books,notify,
+ save:async(old,item)=>{
+  await commitBooks(db,[{old,item}])
+  books=books.map(b=>b.id===old.id?item:b)
+  if(book.id===old.id)book=item
+ },
+ launch:(item,p,bars)=>{
+  openBook(item)
+  active=p
+  setBars(bars)
+  $('mode').value=p.mode
+  $('hand').value=p.hand
+  $('assignmentBar').hidden=false
+  assignedBpm=tempo(active)
+  $('bpm').value=tempoBpm()
+  draw();reset();start()
+ }
+})
+function assignmentStatus(){
+ if(!active)return
+ const p=active
+ put('assignmentText',scope(p)+' · '+Math.min(done(book,p),p.reps)+'/'+p.reps+' today · '+rule(p)+(p.notes?' · '+p.notes:''))
+}
+$('backToday').onclick=()=>switchTo('today')
 function switchTo(tab){
+ if(active){
+  active=null;assignedBpm=null
+  $('bpm').value=book.bpm
+  $('assignmentBar').hidden=true
+  put('again','▶ Try again');put('resultDone','Done')
+ }
  exitCoach();stop();view=tab
- for(const t of ['studio','review','library'])$(t).classList.toggle('on',tab===t)
- $('work').hidden=tab==='library';$('shelf').hidden=tab!=='library'
+ for(const t of ['studio','review','library','today'])$(t).classList.toggle('on',tab===t)
+ $('planner').hidden=tab!=='today'
+ if(tab==='today')showToday()
+ $('work').hidden=tab==='library'||tab==='today';$('shelf').hidden=tab!=='library'
  $('practice').hidden=tab!=='studio';$('verify').hidden=tab!=='review'
  if(tab==='studio'){put('kicker','PRACTICE STUDIO');draw();reset()}
  if(tab==='review'){put('kicker','SCORE REVIEW');review(idx)}
@@ -417,7 +453,7 @@ function review(i){
 }
 $('inspect').onchange=()=>review(+$('inspect').value-1)
 $('prev').onclick=()=>review(idx-1);$('next').onclick=()=>review(idx+1)
-for(const tab of ['library','review','studio'])$(tab).onclick=()=>switchTo(tab)
+for(const tab of ['library','review','studio','today'])$(tab).onclick=()=>switchTo(tab)
 
 const audio=new AudioEngine(),keys=new Map()
 let pedal=new PedalCapture(),expressionPlan
@@ -490,7 +526,7 @@ function readRange(){
  setBars(allBars().slice(first-1,last))
 }
 function jump(i){
- if(playing||session||rounds)return
+ if(playing||session||rounds||active)return
  if(passage.multiple){
   $('pickBars').click()
   $('barGrid').children[i]?.focus()
@@ -637,6 +673,7 @@ function seek(){
  if(where.x<stage.scrollLeft||where.x>stage.scrollLeft+stage.clientWidth-40)stage.scrollLeft=Math.max(0,where.x-110)
 }
 function stop(){
+ if(runningSince!==null){elapsed+=performance.now()-runningSince;runningSince=null}
  cancelRest()
  if(playing)for(const event of held.values())event.end=Math.min(position,passage.length)
  held.clear()
@@ -693,7 +730,13 @@ $('guideVolume').oninput=()=>guideSettings(true)
 $('guide').onchange=()=>{reset();guideSettings(true)}
 function reset(){
  $('lastGem').hidden=true
- stop();recording=[];started=false;assessing=$('mode').value==='performance'
+ stop();elapsed=0
+ if(active){
+  assignedBpm=tempo(active)
+  $('bpm').value=tempoBpm()
+  assignmentStatus()
+ }
+ recording=[];started=false;assessing=$('mode').value==='performance'
  mode=assessing?'along':$('mode').value
  $('performanceHint').hidden=!assessing||$('hand').value!=='both'
  pedal=new PedalCapture()
@@ -721,6 +764,7 @@ function localSamples(){
  return guideNotes.length&&+$('guideVolume').value?guideNotes:null
 }
 async function start(looping=false){
+ if(active&&!playing&&!due(active,perth())){switchTo('today');notify('This assignment has ended.');return}
  cancelRest()
  if(!playing&&assessing&&!midi.connectedDevices.length){
   const before=generation
@@ -763,7 +807,7 @@ async function start(looping=false){
   function count(now){
    const beat=Math.max(0,Math.floor((now-origin)/interval))
    if(beat>=beats){
-    counting=false;started=true;last=origin+interval*beats
+    counting=false;started=true;runningSince=performance.now();last=origin+interval*beats
     feedback();tick(now);return
    }
    if(beat!==prior){
@@ -774,7 +818,7 @@ async function start(looping=false){
   }
   count(origin);return
  }
- started=true
+ started=true;runningSince=performance.now()
  if(mode!=='wait')raf=requestAnimationFrame(tick)
  else feedback()
 }
@@ -785,10 +829,10 @@ function showWaitGrade(g){
  put('mistakes',g.wrong)
  const fewer=g.next?g.wrong-g.next.limit:0
  put('goal',g.next?'You finished! Try for '+g.next.name+' with '+fewer+' fewer '+(fewer===1?'mistake':'mistakes')+' next time.':
-  'Every note was right! Can you earn two Diamonds in a row?')
+  'Diamond! Every note was right.')
  for(const [i,gem] of gems.entries()){
   const row=el($('levels'),'div','')
-  el(row,'b',(5-i)+'★ '+gem.name)
+  el(row,'b',active?gem.name:(5-i)+'★ '+gem.name)
   const from=i?gems[i-1].limit+1:0
   el(row,'span',(i===0?'0':Number.isFinite(gem.limit)?from+'–'+gem.limit:from+'+')+' wrong')
  }
@@ -810,6 +854,15 @@ function showGrade(g,report){
  put('rank',g.name)
  $('rubric').open=false
  prepareReport(waiting,report)
+ $('stars').hidden=!!active
+ $('rubric').querySelector('summary').textContent=active?'How to reach each rank':'How to earn stars'
+ if(active){
+  const complete=done(book,active)>=active.reps
+  put('resultDone','Back to Today')
+  put('again',complete?'Play again':'Continue'+(tempo(active)?' · '+tempo(active)+' BPM':''))
+  $('practise').hidden=true
+  put('planStatus','')
+ }
  $('result').showModal()
  $('result').scrollTop=0
 }
@@ -847,7 +900,7 @@ function showExpression(report){
 function showAlongGrade(g){
 for(const [i,r] of ranks.entries()){
  const row=el($('levels'),'div','')
- el(row,'b',(ranks.length-i)+'★ '+r.name)
+ el(row,'b',active?r.name:(ranks.length-i)+'★ '+r.name)
  el(row,'span',(r.accuracy?r.accuracy+'%+':'1+ hit')+' · ≤ '+r.ms+' ms')
 }
  put('takeInfo',(g.expression?'PERFORMANCE':'PLAY ALONG')+'  ·  BARS '+passage.label+'  ·  '+tempoBpm()+' BPM')
@@ -859,14 +912,14 @@ for(const [i,r] of ranks.entries()){
  const target=[]
  if(next&&g.accuracy<next.accuracy)target.push(next.accuracy+'% accuracy')
  if(next&&g.mean>next.ms)target.push('average timing within '+next.ms+' ms')
- put('goal',g.limited?'Try the expression tips above to unlock more stars.':!g.hits?'Try one hand at a slower tempo. Land one note to earn your first star!':
-  !next?'Five stars! Every note was right. Can you do it twice in a row?':
+ put('goal',g.limited?'Try the expression tips above to reach the next rank.':!g.hits?'Try one hand at a slower tempo. Land a note to earn your first rank.':
+  !next?'Master! Every note was right and on time.':
   'Aim for '+target.join(' and ')+' to earn '+next.name+'!')
 }
 const locked=['mode','lo','hi','bpm','hand','loop','pickBars','expandedBars']
 function lockCoach(){
- for(const id of locked)$(id).disabled=!!session||!!rounds
- $('rounds').disabled=!!session||!!rounds||playing
+ for(const id of locked)$(id).disabled=!!active||!!session||!!rounds
+ $('rounds').disabled=!!active||!!session||!!rounds||playing
 }
 function loadDrill(){
  const {queue,index,tempos,step,streak}=session
@@ -921,7 +974,7 @@ $('mine').onclick=()=>replay('mine')
 $('reference').onclick=()=>replay('reference')
 $('result').addEventListener('close',stopReplay)
 $('result').oncancel=()=>{stopReplay();exitCoach()}
-$('resultDone').onclick=()=>{stopReplay();$('result').close();exitCoach()}
+$('resultDone').onclick=()=>{stopReplay();$('result').close();if(active)switchTo('today');else exitCoach()}
 function prepareReport(waiting,report){
  $('analysis').open=false
  $('heatScore').replaceChildren()
@@ -973,11 +1026,18 @@ function finish(){
   const g=assessing?performanceGrade(base,assess(take.notes,eventMap,tempoBpm(),passage.length)):base
   if(assessing)g.coaching=coach(take.notes,eventMap,expressionPlan,pedal,tempoBpm(),$('hand').value==='both'?$('melody').value:'')
   const report=waiting?null:analyse(take,tempoBpm(),passage,chosen)
-  logTake(book,{
+  const context={
    mode:assessing?'performance':mode,hand:$('hand').value,bars:passage.label,
    kind:rounds?'exercise':session?'drill':chosen.length===a.measures.length?'whole':'part',
-   bpm:waiting?null:tempoBpm(),loop:$('loop').checked
-  },g,report)
+   bpm:waiting?null:tempoBpm(),loop:$('loop').checked,full:chosen.length===a.measures.length,durationMs:Math.round(elapsed)
+  }
+  const now=Date.now()
+  const result={...context,...g,time:now,revision:book.revision||1}
+  const feedbackText=record(book,result,active,elapsed)
+  put('personalBest',feedbackText)
+  $('personalBest').hidden=!feedbackText
+  assignmentStatus()
+  logTake(book,{...context,assignment:result.assignment},g,report,now)
   const msg=waiting?g.name+' · '+g.total+' notes · '+g.wrong+' wrong':
    g.name+' · '+g.accuracy+'% · '+g.hits+'/'+g.total+' notes · '+g.missed+' missed · '+g.wrong+' wrong · '+g.extra+' extra'+(g.mean===null?'':' · '+g.mean+' ms avg')+(g.expression?.percent!=null?' · Expression '+g.expression.percent+'%':'')
   if($('loop').checked){
@@ -1147,4 +1207,5 @@ try{
 }catch{notify('Local storage unavailable. Export changes before leaving.')}
 if(!books.some(x=>x.id==='demo'))books.push(demo)
 openBook(books.find(x=>x.id!=='demo')||books[0])
+if(books.some(b=>plans(b).some(p=>!p.until||p.until>=perth())))switchTo('today')
 setupOffline(notify)

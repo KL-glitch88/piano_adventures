@@ -23,10 +23,10 @@ const add=(parent,tag,text)=>{
  return node
 }
 export function updatePiece(old,incoming){
- const {versions=[],takes,earlier,history,id,bpm,...current}=old
+ const {versions=[],takes,earlier,history,id,bpm,routine,...current}=old
  const revision=old.revision||1
  const saved={...current,revision,savedAt:Date.now()}
- const result={...incoming,...mergeMetadata(old,incoming),id,bpm,takes,earlier,history,revision:revision+1,versions:[saved,...versions]}
+ const result={...incoming,...mergeMetadata(old,incoming),id,bpm,routine,takes,earlier,history,revision:revision+1,versions:[saved,...versions]}
  if(!incoming.savedAt&&!result.pdf&&old.pdf){
   result.pdf=old.pdf
   result.pages=old.pages
@@ -96,7 +96,7 @@ export function previewUpgrade(old,incoming){
   else{item.edited=true;item.original??=old.xml}
  }
  // Keep the scoring revision so earlier takes still count towards progress.
- const {versions=[],takes,earlier,history,id,bpm,...snapshot}=old
+ const {versions=[],takes,earlier,history,id,bpm,routine,...snapshot}=old
  item.revision=old.revision||1
  item.versions=[{...snapshot,revision:item.revision,savedAt:Date.now()},...versions]
  return {item,summary:[fields.length?'Add '+fields.map(k=>names[k]).join(', '):'',added?'Add '+added+' fingerings':''].filter(Boolean).join(' · ')}
@@ -277,7 +277,7 @@ export function setupLibrary({list,parse,save,notify}){
    pref.append('Restore catalogue and preferences, then reload')
    const choices=backup.items.map(item=>{
     const match=list().find(b=>b.id===item.id)||list().find(b=>b.xml===item.xml||normal(b.title)===normal(item.title))
-    const freshDemo=item.id==='demo'&&match?.id==='demo'&&!attempts(match)&&!match.custom&&!match.favourite&&!match.pinned&&!match.edited&&!match.versions?.length&&!match.seen.length&&match.bpm===72&&match.primary==='Exercise'
+    const freshDemo=item.id==='demo'&&match?.id==='demo'&&!match.routine&&!attempts(match)&&!match.custom&&!match.favourite&&!match.pinned&&!match.edited&&!match.versions?.length&&!match.seen.length&&match.bpm===72&&match.primary==='Exercise'
     const row=card(item.title,countLabel(item)+' · '+item.versions.length+' previous versions'+(match&&!freshDemo?' · Already in library':''))
     const restore=['restore',match&&!freshDemo?'Restore as separate copy':'Restore']
     return {item,match,freshDemo,pick:choose(row,match&&!freshDemo?[skip,restore]:[restore,skip])}

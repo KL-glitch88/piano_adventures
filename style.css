@@ -379,3 +379,61 @@ body.reading :is(header,#work>.heading,#notice,.keys){display:none}
 .roundFields input{width:100%;min-width:0}
 #score .activeFinger{fill:#181d2a;stroke:#ffcf52;stroke-width:5px;font-weight:900}
 #fingerHint:empty{display:none}
+
+/* Daily practice and assignment editor */
+#planner{padding-bottom:36px;overflow-wrap:anywhere}
+.planLayout{display:grid;grid-template-columns:minmax(0,1.8fr) minmax(310px,1fr);align-items:start;gap:20px}
+#planSummary{padding:21px 24px;border-radius:16px;background:linear-gradient(115deg,#143d40,#12695f);color:white}
+#planSummary small,#personalBest{color:#ffdd9c}
+#personalBest{font-weight:600;margin:6px 0}
+#planSummary h2{font:30px Georgia,serif;margin:6px 0}
+#planSummary progress{display:block;width:100%;height:11px;border:0;background:#ffffff30;accent-color:var(--gold);border-radius:8px;overflow:hidden;margin:13px 0}
+#planSummary progress::-webkit-progress-bar{background:#ffffff20}
+#planSummary progress::-webkit-progress-value{background:var(--gold);border-radius:8px}
+#dailyCards article{padding:17px 20px;margin-top:12px}
+#dailyCards article.complete{border-left:5px solid var(--teal)}
+#dailyCards .row,#weekPanel .row{justify-content:space-between}
+#dailyCards h3,#planList h3{font:24px Georgia,serif;margin:10px 0 6px}
+#dailyCards p,#planList p{margin:5px 0 12px}
+.rankMark{color:#66450f;background:#fff1ce;font-size:13px;font-weight:600;border-radius:18px;padding:5px 12px}
+#dailyCards .teacher{background:#edf6f5;border-radius:8px;color:#164940;white-space:pre-wrap;padding:10px}
+#weekPanel{max-height:none;overflow:visible;min-width:0}
+#weekPanel button{width:auto;margin:0;text-align:center;font-weight:600}
+#weekGrid{margin:12px 0}
+#weekGrid>div{display:grid;grid-template-columns:1fr 1.5fr 1fr;gap:5px;font-size:14px;padding:10px 8px;border-bottom:1px solid #ebefed}
+#weekGrid .currentDay{background:#e0f2ec;color:#0a594c;border-radius:7px}
+#weekGrid span:last-of-type{text-align:right}
+#weekGrid small{grid-column:1/-1;letter-spacing:0;font-size:12px}
+#weekGrid .missed,#taskError{color:#9b4225}
+#weekStats p{margin:8px 0}
+#parentPlan,#editPlan{width:min(570px,95vw);max-height:92dvh;overflow:auto;overflow-wrap:anywhere}
+#parentPlan .heading,#taskForm fieldset{padding:0}
+#taskTitle,#manageTitle{margin:4px 0 12px}
+#planList article{border-top:1px solid var(--line);margin-top:16px;padding:8px 0}
+#taskForm label{display:grid;gap:5px;font-size:14px;font-weight:600;min-width:0}
+#taskForm input:not([type=checkbox]),#taskForm select,#taskForm textarea{min-width:0;width:100%;font-weight:400}
+#taskForm textarea{font:inherit;padding:8px;border:1px solid var(--line);border-radius:8px;resize:vertical}
+#taskForm fieldset{min-width:0;border:0;margin:12px 0}
+#taskForm legend{color:var(--teal);font-size:14px;font-weight:600}
+.taskFields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:end;gap:10px;margin:12px 0}
+.taskFields.hands{grid-template-columns:repeat(3,minmax(0,1fr));margin:5px 0}
+#taskForm .checkRule{display:flex;align-self:center}
+#taskDays{display:grid;grid-template-columns:repeat(7,1fr);gap:3px;margin-top:6px}
+#taskDays label{padding:7px 0;background:#eff4f2;justify-items:center;border-radius:6px;font-size:12px;cursor:pointer}
+#taskDays label:has(:checked){background:#d7eee8;color:#0f594e}
+#assignmentBar{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 12px;background:#fff3d5;color:#553d0e;flex:none;font-size:14px}
+#assignmentText{max-height:80px;overflow:auto;overflow-wrap:anywhere}
+#assignmentBar button{flex:none}
+@media(max-width:800px){.planLayout{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:540px){
+ #parentPlan,#editPlan{padding:16px}
+ #dailyCards article,#planSummary,#weekPanel{padding:14px}
+ #taskForm input[type=date],#taskForm select{padding:8px 3px;font-size:13px}
+ #taskForm label{font-size:13px}
+ #taskDays label{font-size:11px}
+ #assignmentBar{font-size:12px;padding:4px 6px}
+ #assignmentBar button{font-size:12px;padding:6px}
+ nav{gap:2px}
+ nav button{font-size:13px;padding:7px 5px}
+}
+.pieceRanks{margin:9px 0;font-size:13px;color:#644712;border-left:3px solid var(--gold);padding:4px 10px;background:#fff8e9}
