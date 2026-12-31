@@ -1,5 +1,5 @@
 // Bump the release when any offline asset changes.
-const release='achievements-2'
+const release='smooth-playhead-1'
 const root=self.registration.scope
 const prefix='pa-offline-'+root
 const cacheName=prefix+release

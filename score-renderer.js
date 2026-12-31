@@ -346,6 +346,14 @@ export function renderScore(svgEl, piece, options = {}) {
       const geometry=layout.measures.at(-1)
       const beatToX=beat=>xAt(geometry,beat)
       geometry.noteStartX=beatToX(0)
+      // Only bridge consecutive played bars on one row. Keep the printed
+      // spacing intact and start moving across the gap after the last onset.
+      const prev=layout.measures[mIdx-1]
+      if(prev?.systemIndex===sysIdx &&
+         (!selectedBars || (selectedBars.has(mIdx-1) && selectedBars.has(mIdx)))){
+        prev.playheadGap=geometry.noteStartX-prev.noteEndX
+      }
+      geometry.lastOnset=Math.max(0,...geometry.slots.map(slot=>slot.at))
       for(const slot of geometry.slots){
         for(const {hand,clef} of slot.changes){
           drawClef(sysGroup,clef,beatToX(slot.at)-43,hand==='rh'?trebleTopY:bassTopY,
@@ -365,6 +373,7 @@ export function renderScore(svgEl, piece, options = {}) {
 
         events.forEach((ev, evIdx) => {
           if(ev.rest&&ev.node?.getAttribute?.('print-object')==='no')return
+          if(ev.beat<beatsPerMeasure)geometry.lastOnset=Math.max(geometry.lastOnset,ev.beat)
           const hand=ev.hand||key
           const {enabled,color}=hands[hand==='rh'?0:1]
           const fill=enabled?color:mutedColor
@@ -580,7 +589,11 @@ export function getPlayheadCoords(layout, globalBeat, svgEl) {
   const m=layout.measures[measureIdx]
   const localBeat=Math.max(0,Math.min(m.beatsPerMeasure,globalBeat-m.at))
 
-  const svgX = xAt(m,localBeat);
+  let svgX = xAt(m,localBeat);
+  if(m.playheadGap && localBeat>m.lastOnset){
+    const progress=(localBeat-m.lastOnset)/(m.beatsPerMeasure-m.lastOnset)
+    svgX+=m.playheadGap*progress
+  }
   const scale = svgEl.clientWidth / layout.width;
 
   return {
