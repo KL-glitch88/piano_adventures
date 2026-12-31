@@ -600,7 +600,8 @@ function expandMusic(expand){
  else if(expand)$('scoreTools').append($('reset'),$('play'))
  else playHome.after($('play'),$('reset'))
  resizeMusic()
- if(!expand){
+ if(!expand&&playing&&ahead)showReadingArea()
+ else if(!expand){
   if(readingOrigin.width===window.innerWidth)window.scrollTo(0,readingOrigin.y)
   else sheet.scrollIntoView({block:'start'})
  }
@@ -609,9 +610,20 @@ $('expandScore').onclick=()=>expandMusic(!sheet.classList.contains('expanded'))
 document.addEventListener('keydown',e=>{
  if(e.key==='Escape'&&sheet.classList.contains('expanded')&&!document.querySelector('dialog[open]'))expandMusic(false)
 })
-function draw(){
+// Follow the selected lines, including jumps across unselected bars.
+let ahead=null
+function showReadingArea(){
+ const area=ahead.separate?$('musicWindow'):$('stage')
+ area.scrollIntoView({block:'nearest',behavior:'instant'})
+}
+function draw(side=false){
  const {zoom,height}=scorePrefs[scoreProfile()]
- const stage=$('stage')
+ const stage=$('stage'),box=$('musicWindow')
+ const reading=$('mode').value==='along'&&chosen.length>1
+ ahead=null
+ box.className=side===true?'split':''
+ box.style.height=''
+ $('nextLine').hidden=true
  $('heightChoice').value=height
  stage.style.height=height&&!sheet.classList.contains('expanded')?'max(180px, '+height+'dvh)':''
  stage.style.minHeight=''
@@ -637,13 +649,41 @@ function draw(){
  // Grow Auto once per layout, avoiding jumps between ordinary and tall bars.
  const tallest=layout.systems.reduce((h,row)=>Math.max(h,row.height),0)
  const expanded=sheet.classList.contains('expanded')
- const pixels=Math.max(1,Math.floor(layout.width*(expanded&&!zoom?
-  Math.min(scale,Math.max(1,stage.clientHeight-20)/tallest):scale)))
- if(!height&&!expanded){
-  const required=Math.ceil(tallest*pixels/layout.width)+20
-  if(required>stage.clientHeight)stage.style.minHeight=required+'px'
+ const rows=layout.systems
+ const order=reading?[...new Set(chosen.map(i=>layout.measures[i].systemIndex))]:[]
+ let needed=tallest
+ let limit=expanded||height?stage.clientHeight:Math.max(stage.clientHeight,innerHeight*.76)
+ if(order.length>1){
+  const next=new Map()
+  let gap=false
+  for(let i=1;i<order.length;i++){
+   const prev=order[i-1],idx=order[i]
+   next.set(prev,idx)
+   if(idx!==prev+1)gap=true
+   else needed=Math.max(needed,rows[idx].yBottom-rows[prev].yTop)
+  }
+  if($('loop').checked){next.set(order.at(-1),order[0]);gap=true}
+  // Short landscape windows have more space beside the music than below it.
+  if(!side&&available>=600&&available>limit*1.65&&(gap||needed*scale+20>limit&&(zoom||limit<500)))return draw(true)
+  const separate=!!(side||gap||zoom&&needed*scale+20>limit)
+  if(separate){
+   needed=tallest
+   if(!side)box.className='stack'
+   if(!expanded)box.style.height=Math.ceil(Math.min(limit,Math.max(stage.clientHeight,side?tallest*scale+20:limit)))+'px'
+   stage.style.height='auto'
+   $('nextLine').hidden=false
+   limit=stage.clientHeight
+   box.classList.toggle('tracking',playing)
+  }
+  ahead={next,separate}
  }
- if(expanded&&!zoom){
+ const pixels=Math.max(1,Math.floor(layout.width*(!zoom&&(expanded||ahead)?
+  Math.min(scale,Math.max(1,limit-20)/needed):scale)))
+ if(!height&&!expanded){
+  const required=Math.ceil(needed*pixels/layout.width)+20
+  if(required>stage.clientHeight&&!ahead?.separate)stage.style.minHeight=required+'px'
+ }
+ if((expanded||ahead)&&!zoom){
   shownZoom=Math.round(pixels/layout.width*100)
   put('scaleValue',shownZoom+'%')
   $('zoomOut').disabled=shownZoom<=35
@@ -664,6 +704,27 @@ function draw(){
  }
  if(take)showFingers(take.group(take.next))
 }
+function followLine(where,stage){
+ const i=where.systemIndex,row=layout.systems[i],next=layout.systems[ahead.next.get(i)]
+ const scale=$('score').clientWidth/layout.width
+ const top=row.yTop*scale
+ if(ahead.separate){
+  $('nextScore').style.visibility=next?'visible':'hidden'
+  put('nextLabel',next?'Next · Bar '+(chosen.find(n=>layout.measures[n].systemIndex===next.index)+1):'Final line')
+  $('paper').style.setProperty('--cutTop',Math.max(0,top-8)+'px')
+  $('paper').style.setProperty('--cutBottom',Math.max(0,(layout.height-row.yBottom)*scale-8)+'px')
+  if(next){
+   $('nextScore').style.setProperty('--ratio',layout.width/(next.height+12))
+   $('nextScore').setAttribute('viewBox',[0,(next.yTop-6)*scale,layout.width*scale,(next.height+12)*scale].join(' '))
+  }
+ }
+ if(row.height*scale>stage.clientHeight)return false
+ const end=(!ahead.separate&&next?next:row).yBottom*scale
+ const margin=Math.max(0,Math.min(10,(stage.clientHeight-(end-top))/2))
+ if(ahead.separate||top<stage.scrollTop||end+margin>stage.scrollTop+stage.clientHeight)
+  stage.scrollTop=Math.max(0,Math.floor(top-margin))
+ return true
+}
 function seek(){
  const where=getPlayheadCoords(layout,passage.original(position),$('score'))
  if(!where)return
@@ -673,7 +734,7 @@ function seek(){
   focusBar=where.measureIndex;put('bar','Bar '+(focusBar+1)+' / '+a.measures.length+(a.meters.length>1?' · '+a.measures[focusBar].timeSignature:''))
   const margin=Math.min(36,Math.max(0,(stage.clientHeight-where.height)/2))
   const bottom=where.yTop+where.height
-  if(where.yTop<stage.scrollTop||bottom+margin>stage.scrollTop+stage.clientHeight){
+  if(!(ahead&&followLine(where,stage))&&(where.yTop<stage.scrollTop||bottom+margin>stage.scrollTop+stage.clientHeight)){
    // At very high zoom keep low ledger notes visible even if both staves cannot fit.
    stage.scrollTop=Math.max(0,where.favorBass&&where.height>stage.clientHeight?
     Math.ceil(bottom-stage.clientHeight):where.yTop-margin)
@@ -692,6 +753,7 @@ function stop(){
   capture.down.clear()
  }
  generation++;preparing=false;audio.silence();midi.panic()
+ $('musicWindow').classList.remove('tracking')
  if(counting){counting=false;put('prompt','Count-in cancelled')}
  cancelAnimationFrame(raf);playing=false;put('play','▶ Start')
  for(const id of ['midiInput','melody','notation','hand','mode','lo','hi','bpm','loop','labels','lead','guide'])$(id).disabled=false
@@ -789,6 +851,9 @@ async function start(looping=false){
  if(finishAt||!take)reset()
  if(!take.notes.length){notify('No playable notes for this hand in the selected bars.');return}
  audio.ensureContext();playing=true;$('rounds').disabled=true;put('play','Ⅱ Pause')
+ if(ahead?.separate)$('musicWindow').classList.add('tracking')
+ if(ahead){focusBar=-1;seek()}
+ if(ahead&&!looping&&!sheet.classList.contains('expanded'))showReadingArea()
  for(const id of ['midiInput','melody','notation','hand','mode','lo','hi','bpm','loop','labels','lead','guide'])$(id).disabled=true
  if(mode==='listen'||guideNotes.length){
   const run=++generation
