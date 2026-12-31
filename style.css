@@ -31,7 +31,7 @@ input[type=checkbox]{accent-color:var(--teal);height:16px;width:16px}
 #scoreinfo,#stats,#device,#approve,#submit{margin-left:auto}#stats{color:var(--teal)}
 #stage{height:clamp(295px,43vh,650px);overflow:auto;scrollbar-color:#b7c9c4 transparent}
 #paper{position:relative;margin:auto;width:max-content}#score{display:block}
-#cursor{position:absolute;background:#d89a32;width:3px;box-shadow:-6px 0 0 5px #edbf7a42;pointer-events:none;top:0;border-radius:5px}
+#cursor{position:absolute;background:rgba(218,146,32,.4);width:2px;box-shadow:-3px 0 0 2px rgba(237,191,122,.08);mix-blend-mode:darken;pointer-events:none;top:0;border-radius:5px}
 .measure-hit-rect{fill:transparent;cursor:pointer}.measure-hit-rect:hover,.in-loop{fill:#1e907509}
 .note-group{cursor:pointer}.note-group:hover,.playing{filter:drop-shadow(0 0 4px #f3b041)}
 .hit .notehead{fill:#209944;stroke:#209944}
