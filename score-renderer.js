@@ -110,6 +110,7 @@ export function renderScore(svgEl, piece, options = {}) {
   const meterWidth=i=>piece.measures[i].timeSignature?.length>3?36:28
   const totalMeasures = piece.measures.length;
   const systems = [];
+  const tail=m=>m.size-Math.max(0,...[...m.rh,...m.lh].map(e=>e.beat).filter(b=>b<m.size))
   piece.measures.forEach((measure, i) => {
     const key = measure.keySignature || piece.keySignature || 'C';
     const last = systems.at(-1);
@@ -118,9 +119,13 @@ export function renderScore(svgEl, piece, options = {}) {
     const dense=[...measure.rh,...measure.lh].some(e=>e.duration<1)
     const spacing=printed?Math.max(...[measure.rh,measure.lh].map(es=>new Set(es.map(e=>e.beat)).size))*26+42:0
     const needed=extra+(i&&changed(i)?meterWidth(i):0)+Math.max(spacing,148,34+measure.size*(dense?72:43))
-    if (!last || last.count === measuresPerSystem || last.key !== key || last.used+needed>budget) {
-      systems.push({start: i, count: 1, key,used:needed});
-    } else {last.count++;last.used+=needed}
+    // Start a fresh line if a signature cannot fit after a short final note.
+    const leading=(i&&changed(i)?meterWidth(i):0)+((measure.changes||[]).some(c=>!c.beat)?34:0)
+    const clearance=Math.max(last?.clearance||0,i&&leading?(26+leading)/tail(piece.measures[i-1]):0)
+    const crowded=last&&clearance*((last.beats||0)+measure.size)+26+(last.extra||0)+extra>budget
+    if (!last || crowded || last.count === measuresPerSystem || last.key !== key || last.used+needed>budget) {
+      systems.push({start: i, count: 1, key,used:needed,beats:measure.size,clearance:0,extra});
+    } else {last.count++;last.used+=needed;last.clearance=clearance;last.beats+=measure.size;last.extra+=extra}
   });
   const numSystems = systems.length;
   const bounds=piece.measures.map(staffBounds)
@@ -202,11 +207,40 @@ export function renderScore(svgEl, piece, options = {}) {
         changes:changes.filter(c=>c.beat===at)}))
     })
     const insets=row.map((m,i)=>i&&changed(sysStartMeasure+i)?meterWidth(sysStartMeasure+i):0)
-    const baseWidth=(measuresAreaWidth-34*slots.flat().length-insets.reduce((a,b)=>a+b,0))/sysMeasureCount
+    // Allocate rhythmic space per quarter. Keep inline symbols and minimum
+    // note clearances outside that budget, including on a short final row.
+    const extras=row.map((_,i)=>34*slots[i].length+insets[i])
+    const beats=row.reduce((sum,m)=>sum+m.size,0)
+    const available=measuresAreaWidth-extras.reduce((sum,n)=>sum+n,0)-26
+    const previous=layout.systems.at(-1)?.stride
+    const cap=sysIdx===numSystems-1&&previous?previous*1.35:Infinity
+    const requested=row.map(m=>Math.max(38,printed?26*Math.max(...[m.rh,m.lh].map(h=>new Set(h.map(e=>e.beat)).size)):0))
+    const fit=Math.min(1,Math.max(1,available)/requested.reduce((a,b)=>a+b,0))
+    const minimum=requested.map(n=>n*fit)
+    // Keep the last note clear of the next barline even with short subdivisions.
+    const tails=row.map(tail)
+    const leading=row.map((m,i)=>insets[i]+(slots[i].some(s=>s.at===0)?34:0))
+    function widths(rate){
+      return row.map((m,i)=>{
+        const header=leading[i+1]||0
+        const span=Math.max(minimum[i],rate*m.size)
+        const reserve=i+1<row.length?Math.max(0,26+header-span*tails[i]/m.size):0
+        return span-header+reserve
+      })
+    }
+    let low=0,high=measuresAreaWidth/beats
+    for(let n=0;n<32;n++){
+      const mid=(low+high)/2
+      if(widths(mid).reduce((a,b)=>a+b,0)>available)high=mid
+      else low=mid
+    }
+    const stride=Math.min(low,Math.max(cap,...minimum.map((v,i)=>v/row[i].size)))
+    const spans=widths(stride)
+    const rowEnd=measuresAreaX+26+spans.reduce((s,v,i)=>s+v+extras[i],0)
     let nextX=measuresAreaX
 
     layout.systems.push({
-      index: sysIdx,
+      index: sysIdx,stride,
       trebleTopY,
       bassTopY,
       yTop: trebleTopY + systems[sysIdx].upper,
@@ -222,11 +256,11 @@ export function renderScore(svgEl, piece, options = {}) {
       const ty = trebleTopY + i * LINE_SPACING;
       const by = bassTopY + i * LINE_SPACING;
       sysGroup.appendChild(el('line', {
-        x1: LEFT_MARGIN, y1: ty, x2: width - RIGHT_MARGIN, y2: ty,
+        x1: LEFT_MARGIN, y1: ty, x2: rowEnd, y2: ty,
         stroke: '#555d66', 'stroke-width': 1,
       }));
       sysGroup.appendChild(el('line', {
-        x1: LEFT_MARGIN, y1: by, x2: width - RIGHT_MARGIN, y2: by,
+        x1: LEFT_MARGIN, y1: by, x2: rowEnd, y2: by,
         stroke: '#555d66', 'stroke-width': 1,
       }));
     }
@@ -279,13 +313,17 @@ export function renderScore(svgEl, piece, options = {}) {
       const mIdx = sysStartMeasure + mOffset;
       const measure = piece.measures[mIdx];
       const beatsPerMeasure=measure.size
-      const measureWidth=baseWidth+34*slots[mOffset].length+insets[mOffset]
+      const measureWidth=spans[mOffset]+extras[mOffset]+(mOffset===row.length-1?26:0)
       const xStart=nextX
       nextX+=measureWidth
       const xEnd = xStart + measureWidth;
       if(insets[mOffset])drawMeter(mIdx,xStart+insets[mOffset]/2+2)
-      const noteStartX = xStart + insets[mOffset] + 23;
-      const noteEndX = xEnd - 14;
+      const noteStartX = xStart + insets[mOffset] + 16;
+      const next=mOffset+1
+      const bridge=next<row.length&&(!selectedBars||(selectedBars.has(mIdx)&&selectedBars.has(mIdx+1)))
+      const symbols=bridge?leading[next]:0
+      const room=Math.max(0,stride*tails[mOffset]-26)
+      const noteEndX=bridge?xEnd+16+Math.min(symbols,room):xEnd-10;
 
       const isInLoop = selectedBars?.has(mIdx);
 
@@ -346,14 +384,9 @@ export function renderScore(svgEl, piece, options = {}) {
       const geometry=layout.measures.at(-1)
       const beatToX=beat=>xAt(geometry,beat)
       geometry.noteStartX=beatToX(0)
-      // Only bridge consecutive played bars on one row. Keep the printed
-      // spacing intact and start moving across the gap after the last onset.
-      const prev=layout.measures[mIdx-1]
-      if(prev?.systemIndex===sysIdx &&
-         (!selectedBars || (selectedBars.has(mIdx-1) && selectedBars.has(mIdx)))){
-        prev.playheadGap=geometry.noteStartX-prev.noteEndX
-      }
-      geometry.lastOnset=Math.max(0,...geometry.slots.map(slot=>slot.at))
+      // Only excess glyph clearance may require a non-linear final interval.
+      geometry.playheadGap=bridge?Math.max(0,symbols-room):0
+      geometry.lastOnset=Math.max(beatsPerMeasure-tails[mOffset],...geometry.slots.map(s=>s.at))
       for(const slot of geometry.slots){
         for(const {hand,clef} of slot.changes){
           drawClef(sysGroup,clef,beatToX(slot.at)-43,hand==='rh'?trebleTopY:bassTopY,
@@ -373,13 +406,12 @@ export function renderScore(svgEl, piece, options = {}) {
 
         events.forEach((ev, evIdx) => {
           if(ev.rest&&ev.node?.getAttribute?.('print-object')==='no')return
-          if(ev.beat<beatsPerMeasure)geometry.lastOnset=Math.max(geometry.lastOnset,ev.beat)
           const hand=ev.hand||key
           const {enabled,color}=hands[hand==='rh'?0:1]
           const fill=enabled?color:mutedColor
           const clef=ev.clef||measure.clefs?.[key]||defaultClef
           const noteId = `m${mIdx}_${key}_${evIdx}`;
-          const nx = ev.rest&&ev.duration===beatsPerMeasure ? (geometry.noteStartX+noteEndX)/2 : beatToX(Number(ev.beat) || 0);
+          const nx = ev.rest&&ev.duration===beatsPerMeasure ? (xStart+xEnd)/2 : beatToX(Number(ev.beat) || 0);
           const dur = Math.max(0.25, Number(ev.duration) || 1);
           const pitches = (ev.pitches || []).map(parsePitch).filter(Boolean);
           const isRest = Boolean(ev.rest) || pitches.length === 0;

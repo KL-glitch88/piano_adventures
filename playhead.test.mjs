@@ -32,3 +32,21 @@ test('A selected endpoint and a line break stay in the current bar until the bou
     assert.equal(x(layout,4),layout.measures[1].noteStartX)
   }
 })
+
+for(const d of [1,.5,.25])test('No final interval surge for '+d+' beat notes',()=>{
+ for(const printed of [false,true]){
+  const measures=Array.from({length:7},(_,i)=>({at:i*4,bar:{children:[]},size:4,timeSignature:'4/4',lh:[],
+   rh:Array.from({length:4/d},(_,j)=>({beat:j*d,node:{querySelector(){},querySelectorAll(){return []}},duration:d,pitches:['C4']}))}))
+  measures.forEach((m,i)=>m.rh.forEach((e,j)=>{e.markGroup=[e];e.id='m'+i+'_rh_'+j}))
+  const l=renderScore(element(),{measures,notes:measures.flatMap(m=>m.rh)},{containerWidth:1200,printed,showFingers:false})
+  assert.equal(l.measures[1].systemIndex,0)
+  const v=x(l,1)-x(l,0)
+  for(let j=0;j<=64;j++)assert.ok(Math.abs(x(l,j/16)-x(l,0)-v*j/16)<1e-5)
+  assert.ok(l.systems.at(-1).stride<=l.systems.at(-2).stride*1.35+.001)
+ }
+})
+test('Mixed meters retain proportional beat spacing outside signature clearance',()=>{
+ const l=render(2)
+ const a=l.measures[0],b=l.measures[1]
+ assert.ok(Math.abs((x(l,4)-x(l,0))/4-(b.noteEndX-b.noteStartX)/2)<.001)
+})

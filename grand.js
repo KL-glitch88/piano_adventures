@@ -1,3 +1,4 @@
+import {onset} from './timing.js'
 const root=m=>Math.round(m/3)*3
 const layer=v=>v<.48?4:v>.69?12:8
 const name=m=>['C','D#','F#','A'][m%12/3]+(Math.floor(m/12)-1)
@@ -24,7 +25,7 @@ export class Grand {
     if(fresh&&cache)cache.put(key,new Response(data,{headers:{'Content-Type':'audio/mpeg'}})).catch(()=>{})
     const bytes=buffer.length*buffer.numberOfChannels*4
     this.bytes+=bytes
-    this.bank.set(key,{buffer,bytes})
+    this.bank.set(key,{buffer,bytes,offset:onset(buffer)})
     while(this.bytes>65000000&&this.bank.size>1){
      const oldest=this.bank.keys().next().value
      this.bytes-=this.bank.get(oldest).bytes;this.bank.delete(oldest)
@@ -50,7 +51,7 @@ export class Grand {
   if(l!==8)this.load(ctx,m,l)
   for(const k of new Set([l,8])){
    const key=url(m,k),entry=this.bank.get(key)
-   if(entry){this.bank.delete(key);this.bank.set(key,entry);return {buffer:entry.buffer,root:m,layer:k}}
+   if(entry){this.bank.delete(key);this.bank.set(key,entry);return {buffer:entry.buffer,offset:entry.offset,root:m,layer:k}}
   }
  }
 }

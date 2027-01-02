@@ -1,4 +1,6 @@
-const defaults={voice:'grand',out:'auto',boost:'0',master:80,rh:100,lh:75,room:15,click:50,pedal:'score',expression:true,layers:false}
+import {outputTime} from './timing.js'
+const offset=k=>k==='avMs'||k==='midiMs'
+const defaults={autoLatency:true,avMs:0,midiMs:0,opacity:'12',voice:'grand',out:'auto',boost:'0',master:80,rh:100,lh:75,room:15,click:50,pedal:'score',expression:true,layers:false}
 const $=id=>document.getElementById(id)
 export function setupSound(audio,midi,pause){
  const settings=audio.settings={...defaults}
@@ -14,6 +16,15 @@ export function setupSound(audio,midi,pause){
  <p>Boost affects Listen and Test middle C on this device, including Bluetooth audio. Start low. MIDI uses channel 1 and the piano’s own sound.</p>
  <label><input type="checkbox" id="layers">Extra soft and loud samples</label>
  <p>Optional downloads from jsDelivr, up to 11 MB. The standard grand is included.</p>
+ <details class="timing"><summary>Timing &amp; playhead</summary>
+ <label>Playhead<select id="opacity"><option value="12">Almost transparent</option><option value="25">Light</option><option value="45">Standard</option><option value="65">Strong</option></select></label>
+ <label><input type="checkbox" id="autoLatency">Automatic output compensation</label>
+ <label>Audio/visual<input type="range" min="-300" max="300" id="avMs"><output id="val-avMs"></output></label>
+ <p>If the flash comes before the click, increase this value. This also moves the grading reference. Use the same speakers as during practice.</p>
+ <label>MIDI input<input type="range" min="-300" max="300" id="midiMs"><output id="val-midiMs"></output></label>
+ <p>Positive values subtract input delay. Tap a MIDI key with the clicks and check several runs before adjusting. Your playing affects the result.</p>
+ <div class="row"><button id="syncTest">Test 8 clicks</button><span id="syncLamp"></span><button id="syncReset">Reset timing</button></div>
+ <p id="syncResult" role="status"></p></details>
  <div class="row"><button class="primary" id="testSound">Test middle C</button><button id="defaults">Reset sound</button></div>
  <p id="bankState" role="status"></p>
  <small>Salamander Grand Piano · Alexander Holm · <a href="https://creativecommons.org/licenses/by/3.0/" target="_blank" rel="noopener">CC BY 3.0</a> · <a href="grand/credits.txt" target="_blank" rel="noopener">Credits</a></small>`
@@ -25,11 +36,12 @@ export function setupSound(audio,midi,pause){
   try{localStorage.setItem('pa-sound-1',JSON.stringify(settings))}catch{}
  }
  function sync(){
+  document.documentElement.style.setProperty('--playhead-opacity',settings.opacity/100)
   for(const [k,v] of Object.entries(settings)){
    const input=field(k)
    if(typeof v==='boolean')input.checked=v
    else input.value=v
-   if(typeof v==='number')$('val-'+k).value=v+'%'
+   if(typeof v==='number')$('val-'+k).value=v+(offset(k)?' ms':'%')
   }
   if(audio.masterGain)audio.masterGain.gain.value=settings.master/100
   $('route').textContent=midi.port?'MIDI · '+midi.port.name:settings.out!=='auto'&&settings.out!=='local'?'Output unavailable · using this device':settings.out==='auto'?'This device · connect MIDI to switch automatically':'This device'
@@ -52,7 +64,7 @@ export function setupSound(audio,midi,pause){
   for(const [k,v] of Object.entries(defaults)){
    const x=prefs[k]
    if(typeof x!==typeof v)continue
-   if(typeof v==='number'&&!(x>=0&&x<=100))continue
+   if(typeof v==='number'&&!(offset(k)?Math.abs(x)<=300:x>=0&&x<=100))continue
    if(typeof v==='string'&&k!=='out'&&![...field(k).options].some(o=>o.value===x))continue
    settings[k]=x
   }
@@ -63,20 +75,60 @@ export function setupSound(audio,midi,pause){
    const type=typeof defaults[k]
    settings[k]=type==='number'?+input.value:type==='boolean'?input.checked:input.value
    if(type==='number'){
-    $('val-'+k).value=settings[k]+'%'
+    $('val-'+k).value=settings[k]+(offset(k)?' ms':'%')
     if(k==='master'&&audio.masterGain)audio.masterGain.gain.value=settings.master/100
     if(k==='room'&&audio.wet)audio.wet.gain.value=settings.room/100
    }
-   else{test++;$('bankState').textContent='';midi.panic();audio.silence();routes()}
+   else{endTest();test++;$('bankState').textContent='';midi.panic();audio.silence();routes()}
    save()
   }
  }
  $('sound').onclick=()=>{pause();routes();box.showModal()}
  $('closeSound').onclick=()=>box.close()
- box.onclose=()=>{test++;audio.silence();midi.panic()}
- $('defaults').onclick=()=>{audio.silence();midi.panic();Object.assign(settings,defaults);routes();save()}
- let test=0
+ box.onclose=()=>{endTest();test++;audio.silence();midi.panic()}
+ $('defaults').onclick=()=>{endTest();audio.silence();midi.panic();Object.assign(settings,defaults);routes();save()}
+ let test=0,frame,origin=null
+ const hits=new Map()
+ function endTest(){
+  cancelAnimationFrame(frame);origin=null
+  $('syncLamp').classList.remove('lit')
+ }
+ $('syncReset').onclick=()=>{
+  endTest();audio.silence()
+  Object.assign(settings,{autoLatency:true,avMs:0,midiMs:0})
+  $('syncResult').textContent='Timing reset.'
+  sync();save()
+ }
+ audio.calibrate=stamp=>{
+  if(origin===null)return false
+  const t=outputTime(audio.ctx,stamp-settings.midiMs,settings)-origin
+  const i=Math.round(t/.65)
+  if(i>=0&&i<8&&!hits.has(i)){
+   hits.set(i,Math.round((t-.65*i)*1000))
+   const sorted=[...hits.values()].sort((a,b)=>a-b)
+   const mid=Math.floor(sorted.length/2)
+   const median=Math.round((sorted[mid]+sorted[Math.floor((sorted.length-1)/2)])/2)
+   $('syncResult').textContent=hits.size+' taps · median '+(median>0?'+':'')+median+' ms (positive means late)'
+  }
+  return true
+ }
+ $('syncTest').onclick=()=>{
+  endTest();test++;audio.silence();hits.clear()
+  if(!settings.master||!settings.click){$('syncResult').textContent='Turn up Master and Click first.';return}
+  const ctx=audio.ensureContext()
+  origin=ctx.currentTime+.45
+  for(let i=0;i<8;i++)audio.playMetronomeClick(i%4===0,origin+i*.65)
+  $('syncResult').textContent='Compare the flash with each click.'
+  function flash(){
+   const t=outputTime(ctx,performance.now(),settings)-origin
+   $('syncLamp').classList.toggle('lit',t>=0&&t<5.2&&t%.65<.09)
+   if(t<5.2)frame=requestAnimationFrame(flash)
+   else endTest()
+  }
+  flash()
+ }
  $('testSound').onclick=async()=>{
+  endTest();audio.silence()
   const id=++test
   const ctx=audio.ensureContext()
   if(midi.port&&midi.sendNote(60,1,.65*settings.master/100)){$('bankState').textContent='Sent to '+midi.port.name;return}

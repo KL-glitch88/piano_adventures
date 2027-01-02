@@ -84,19 +84,21 @@ export class MidiEngine {
     });
   }
 
-  sendNote(note,seconds,strength){
+  sendNote(note,seconds,strength,when=performance.now()){
     const port=this.port
     if(!port)return false
     if(strength<=0)return true
     try{
-      this.active.get(note)?.()
-      port.send([0x90,note,Math.min(127,Math.max(1,Math.round(strength*127)))])
-      const release=()=>{
+      this.active.get(note)?.(when)
+      port.send([0x90,note,Math.min(127,Math.max(1,Math.round(strength*127)))],when)
+      const release=(at=performance.now())=>{
         clearTimeout(timer)
         this.active.delete(note)
-        try{port.send([0x80,note,0])}catch{}
+        try{port.send([0x80,note,0],at)}catch{}
       }
-      const timer=setTimeout(release,Math.max(25,seconds*1000))
+      const end=when+Math.max(25,seconds*1000)
+      // Keep note-off cancellable until release so a retrigger cannot be cut short.
+      const timer=setTimeout(()=>release(end),Math.max(0,end-performance.now()))
       this.active.set(note,release)
       return true
     }catch{
@@ -106,6 +108,7 @@ export class MidiEngine {
     }
   }
   panic(){
+    if(this.active.size)try{this.port?.clear?.()}catch{}
     for(const release of [...this.active.values()])release()
   }
   _handleMessage(event) {
