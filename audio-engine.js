@@ -9,6 +9,8 @@ export class AudioEngine {
   }
 
   silence(){
+    for(const osc of this.clicks||[])osc.stop()
+    this.clicks?.clear()
     this.revision=(this.revision||0)+1
     for(const stop of [...this.voices.values()])stop()
     this.voices.clear()
@@ -67,9 +69,9 @@ export class AudioEngine {
     }
     return this.guideGain
   }
-  playListenNote(midi,duration,velocity=.72,balance=1){
+  playListenNote(midi,duration,velocity=.72,balance=1,when){
     const db=Number(this.settings.boost)||0
-    if(!db)return this.playNote(midi,duration,velocity,balance)
+    if(!db)return this.playNote(midi,duration,velocity,balance,false,false,null,when)
     const ctx=this.ensureContext()
     if(!this.listenGain){
       this.listenGain=ctx.createGain()
@@ -85,9 +87,9 @@ export class AudioEngine {
       this.listenGain.connect(peaks).connect(trim).connect(this.mixer())
     }
     this.listenGain.gain.value=10**(db/20)
-    this.playNote(midi,duration,velocity,balance,false,false,this.listenGain)
+    this.playNote(midi,duration,velocity,balance,false,false,this.listenGain,when)
   }
-  playNote(midi,durationSec=.6,velocity=.72,balance=1,preview=false,guide=false,destination=null){
+  playNote(midi,durationSec=.6,velocity=.72,balance=1,preview=false,guide=false,destination=null,when){
     const c=this.ensureContext(),s=this.settings
     if(!balance||!s.master)return
     const voice=s.voice==='grand'&&this.grand.get(c,midi,velocity,s.layers)
@@ -100,8 +102,8 @@ export class AudioEngine {
       return
     }
     const output=destination??(guide?this.guideMixer():this.mixer())
-    if(!voice)return this.synth(midi,durationSec,velocity*balance,output)
-    const now=c.currentTime,d=Math.max(.045,durationSec)
+    if(!voice)return this.synth(midi,durationSec,velocity*balance,output,when)
+    const now=when??c.currentTime,d=Math.max(.045,durationSec)
     const src=c.createBufferSource(),gain=c.createGain(),tone=c.createBiquadFilter()
     src.buffer=voice.buffer;src.playbackRate.value=2**((midi-voice.root)/12)
     tone.type='lowpass';tone.frequency.value=1600+velocity**1.6*14000
@@ -110,19 +112,19 @@ export class AudioEngine {
     gain.gain.setTargetAtTime(0,now+d,midi<48 ? .105 : .065)
     src.connect(tone).connect(gain).connect(output)
     const key=guide?'guide-'+midi:midi
-    this.voices.get(key)?.()
-    const release=()=>{
-      gain.gain.cancelAndHoldAtTime?.(c.currentTime)
-      gain.gain.setTargetAtTime(0,c.currentTime,.012)
-      src.stop(c.currentTime+.075)
+    this.voices.get(key)?.(now)
+    const release=(at=c.currentTime)=>{
+      gain.gain.cancelAndHoldAtTime?.(at)
+      gain.gain.setTargetAtTime(0,at,.012)
+      src.stop(at+.075)
     }
     this.voices.set(key,release)
     src.onended=()=>{if(this.voices.get(key)===release)this.voices.delete(key)}
-    src.start();src.stop(now+d+.72)
+    src.start(now,voice.offset||0);src.stop(now+d+.72)
   }
-  synth(midi,durationSec,velocity,output=this.mixer()){
+  synth(midi,durationSec,velocity,output=this.mixer(),when){
     const ctx = this.ensureContext();
-    const now = ctx.currentTime;
+    const now = when??ctx.currentTime;
     const freq = midiToFrequency(midi);
     const dur = Math.max(0.08, durationSec);
     const gainPeak = Math.max(0.05, Math.min(0.45, velocity * 0.34));
@@ -178,10 +180,10 @@ export class AudioEngine {
   /**
    * Crisp woodblock-style metronome click.
    */
-  playMetronomeClick(isDownbeat = false) {
+  playMetronomeClick(isDownbeat = false,when) {
     if(!this.settings.click||!this.settings.master)return
     const ctx = this.ensureContext();
-    const now = ctx.currentTime;
+    const now = when??ctx.currentTime;
 
     const osc = ctx.createOscillator();
     const env = ctx.createGain();
@@ -198,6 +200,9 @@ export class AudioEngine {
     osc.connect(env);
     env.connect(this.masterGain);
 
+    this.clicks??=new Set()
+    this.clicks.add(osc)
+    osc.onended=()=>this.clicks.delete(osc)
     osc.start(now);
     osc.stop(now + 0.065);
   }

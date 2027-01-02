@@ -31,7 +31,7 @@ input[type=checkbox]{accent-color:var(--teal);height:16px;width:16px}
 #scoreinfo,#stats,#device,#approve,#submit{margin-left:auto}#stats{color:var(--teal)}
 #stage{height:clamp(295px,43vh,650px);overflow:auto;scrollbar-color:#b7c9c4 transparent}
 #paper{position:relative;margin:auto;width:max-content}#score{display:block}
-#cursor{position:absolute;background:rgba(218,146,32,.12);width:2px;mix-blend-mode:darken;pointer-events:none;top:0;border-radius:5px}
+#cursor{position:absolute;background:rgba(218,146,32,var(--playhead-opacity,.12));transform:translateX(-50%);width:2px;mix-blend-mode:darken;pointer-events:none;top:0;border-radius:5px}
 .measure-hit-rect{fill:transparent;cursor:pointer}.measure-hit-rect:hover,.in-loop{fill:#1e907509}
 .note-group{cursor:pointer}.note-group:hover,.playing{filter:drop-shadow(0 0 4px #f3b041)}
 .hit .notehead{fill:#209944;stroke:#209944}
@@ -606,3 +606,8 @@ body.reading :is(header,#work>.heading,#notice,.keys){display:none}
 .awardPrefs label{margin-top:12px;flex-wrap:nowrap}
 #earnedNow{margin:8px auto;padding:8px;border-radius:9px;color:#573709;background:#ffedbf;font-size:14px}
 @media(max-width:420px){.masterpiece{padding:9px}.slots>div{font-size:11px}.awardHead h2{font-size:26px}.slots strong{font-size:12px}.awardTabs button{font-size:13px}}
+
+#soundBox .timing input[type=range]{min-width:50px;flex:1}
+#soundBox .timing output{min-width:65px;text-align:right}
+#syncLamp{display:inline-block;background:#d6e1df;border-radius:50%;width:18px;height:18px;vertical-align:middle}
+#syncLamp.lit{background:#dc8714;box-shadow:0 0 0 4px #ffd699}

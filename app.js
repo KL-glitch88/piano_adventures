@@ -1,3 +1,4 @@
+import {transport,outputTime} from './timing.js'
 import {award,goal,initialise,setupAwards} from './achievements.js'
 import {rankIcon} from './rank-icon.js'
 import {setupPlanner} from './planner.js'
@@ -466,7 +467,7 @@ for(const tab of ['library','review','studio','today'])$(tab).onclick=()=>switch
 const audio=new AudioEngine(),keys=new Map()
 let pedal=new PedalCapture(),expressionPlan
 let assessing=false,capture=new KeyCapture(),eventMap=new Map()
-let position=0,take,playing=false,raf,last,click=-1,mode='wait',focusBar=-1,finishAt=0
+let position=0,take,playing=false,raf,clock,cycle=0,countUnit=1,countBeats=0,mode='wait',focusBar=-1,finishAt=0
 let counting=false,preparing=false,started=false
 let chosen=[],passage,draft=[]
 function allBars(){
@@ -743,6 +744,8 @@ function seek(){
  if(where.x<stage.scrollLeft||where.x>stage.scrollLeft+stage.clientWidth-40)stage.scrollLeft=Math.max(0,where.x-110)
 }
 function stop(){
+ clock?.stop()
+ clock=null
  if(runningSince!==null){elapsed+=performance.now()-runningSince;runningSince=null}
  cancelRest()
  if(playing)for(const event of held.values())event.end=Math.min(position,passage.length)
@@ -754,7 +757,7 @@ function stop(){
  }
  generation++;preparing=false;audio.silence();midi.panic()
  $('musicWindow').classList.remove('tracking')
- if(counting){counting=false;put('prompt','Count-in cancelled')}
+ if(counting){counting=false;put('prompt','Count-in cancelled');finishAt=1}
  cancelAnimationFrame(raf);playing=false;put('play','▶ Start')
  for(const id of ['midiInput','melody','notation','hand','mode','lo','hi','bpm','loop','labels','lead','guide'])$(id).disabled=false
  lockCoach()
@@ -779,7 +782,7 @@ function feedback(){
  const s=take.stats()
  put('stats',mode==='listen'?'':s.hits+' / '+s.total+' notes  ·  '+s.extra+(mode==='along'?' unmatched':' wrong'))
 }
-let guideNotes=[],guideIndex=0,usedGuide=false
+let guideNotes=[],usedGuide=false
 try{
  const prefs=JSON.parse(localStorage.getItem('pa-guide-1'))
  if(prefs){
@@ -799,11 +802,12 @@ function guideSettings(save=false){
 }
 $('guideVolume').oninput=()=>guideSettings(true)
 $('guide').onchange=()=>{reset();guideSettings(true)}
-function reset(){
+function reset(continuous=false){
  usedGuide=false
  $('lastGem').hidden=true
- stop();elapsed=0
- if(active){
+ if(continuous!==true)stop()
+ elapsed=0
+ if(active&&continuous!==true){
   assignedBpm=tempo(active)
   $('bpm').value=tempoBpm()
   assignmentStatus()
@@ -815,7 +819,7 @@ function reset(){
  capture=new KeyCapture()
  if(assessing)eventMap=new Map(a.notes.map(e=>[e.id,e]))
  $('guidePanel').hidden=$('leadLabel').hidden=mode!=='along'
- take=new Take(passage.notes($('hand').value));position=0;click=-1;focusBar=-1;finishAt=0
+ take=new Take(passage.notes($('hand').value));position=0;focusBar=-1;finishAt=0
  for(const el of layout.noteElements.values())el.classList.remove('hit','playing')
  // Guide notes never enter the player's Take or MIDI input.
  const hand=guideHand($('guide').value,$('hand').value)
@@ -844,7 +848,11 @@ async function start(looping=false){
   if(playing||before!==generation||!assessing)return
   if(!midi.connectedDevices.length){notify('Connect a MIDI piano or choose Play along for touch practice.');return}
  }
- if(playing){stop();if(started)put('play','▶ Resume');return}
+ if(playing){
+  if(counting)reset()
+  else{stop();if(started)put('play','▶ Resume')}
+  return
+ }
  if(chosen.some(i=>hands.some(h=>a.measures[i][h].some(n=>n.beat<-.001||n.beat+n.duration>a.measures[i].size+.001)))){
   notify('Notes exceed the meter. Review the time signature before playing.');return
  }
@@ -860,7 +868,7 @@ async function start(looping=false){
   preloadAt=position
   const listen=mode==='listen'
   if(listen)plan=passage.listen(take.notes,audio.settings)
-  else guideIndex=0
+
   const samples=localSamples()
   if(samples){
    preparing=true;put('prompt','Preparing Acoustic Grand…')
@@ -873,30 +881,41 @@ async function start(looping=false){
   }
   if(listen)for(const n of take.notes)if(n.off>position)n.sounded=false
  }
- last=performance.now()
- if(mode==='along'&&!started&&!looping&&$('lead').checked){
-  const [beats,unit]=a.measures[chosen[0]].timeSignature.split('/').map(Number)
-  const interval=60000/tempoBpm()*4/unit,origin=last
-  let prior=-1
-  counting=true
-  function count(now){
-   const beat=Math.max(0,Math.floor((now-origin)/interval))
-   if(beat>=beats){
-    counting=false;started=true;runningSince=performance.now();last=origin+interval*beats
-    feedback();tick(now);return
+ if(mode==='wait'){started=true;runningSince=performance.now();feedback();return}
+ const [beats,unit]=a.measures[chosen[0]].timeSignature.split('/').map(Number)
+ countBeats=mode==='along'&&!started&&!looping&&$('lead').checked?beats:0
+ countUnit=4/unit
+ counting=!!countBeats
+ cycle=0
+ const listen=mode==='listen',ctx=audio.ctx
+ const offset=position
+ clock=transport({ctx,settings:audio.settings,bpm:tempoBpm(),passage,offset,
+  plan:listen?plan:null,notes:listen?take.notes:guideNotes,
+  count:countBeats,unit:countUnit,loop:$('loop').checked,
+  emit(e,when,duration,round){
+   const n=e.note
+   if(!n){
+    if(e.count||$('metro').checked)audio.playMetronomeClick(e.accent,when)
+    return
    }
-   if(beat!==prior){
-    prior=beat;audio.playMetronomeClick(!beat)
-    put('prompt','Count-in · '+(beat+1)+' / '+beats)
+   const balance=audio.settings[n.hand]/100
+   if(listen){
+    const now=performance.now()
+    const stamp=now+1000*(when-outputTime(ctx,now,audio.settings,now))
+    if(!midi.sendNote(n.midi,duration,n.velocity*balance*audio.settings.master/100,stamp))
+     audio.playListenNote(n.midi,duration,n.velocity,balance,when)
+   }else if(+$('guideVolume').value){
+    guided.add(round)
+    audio.playNote(n.midi,duration,n.velocity,balance,false,true,null,when)
    }
-   raf=requestAnimationFrame(count)
   }
-  count(origin);return
- }
- started=true;runningSince=performance.now()
- if(mode!=='wait')raf=requestAnimationFrame(tick)
- else feedback()
+ })
+ guided.clear()
+ if(!counting)started=true
+ clock.start()
+ raf=requestAnimationFrame(tick)
 }
+const guided=new Set()
 function showWaitGrade(g){
  put('takeInfo','WAIT FOR NOTES  ·  '+(chosen.length===1?'BAR ':'BARS ')+passage.label)
  $('gem').style.color=g.color
@@ -1097,7 +1116,14 @@ function prepareReport(waiting,report){
 }
 
 function finish(){
- stop();finishAt=1
+ const continuous=!!clock&&$('loop').checked
+ if(continuous){
+  elapsed+=Math.max(0,performance.now()-(runningSince??performance.now()))
+  runningSince=performance.now()
+  for(const event of held.values())event.end=passage.length
+  held.clear()
+ }else stop()
+ finishAt=1
  if(!$('loop').checked&&sheet.classList.contains('expanded'))expandMusic(false)
  let loopGrade,loopRank
  if(mode!=='listen'){
@@ -1133,17 +1159,37 @@ function finish(){
   if(rounds)return nextRound(g)
  }else put('prompt','Playback complete')
  if($('loop').checked){
-  reset();start(true)
+  if(continuous){
+   guided.delete(cycle)
+   cycle++
+   reset(true);started=true;preloadAt=0
+  }else{reset();start(true)}
   if(mode==='wait'){
    put('lastGem',loopGrade)
    $('lastGem').hidden=false
   }else if(loopGrade){put('guideHint',loopGrade);rankIcon($('guideHint'),$('mode').value,loopRank)}
  }
 }
-function tick(now){
- if(!playing)return
- const delta=Math.max(0,now-last)*tempoBpm()/60000;last=now
- position=mode==='listen'?plan.beat(plan.time(position)+delta):position+delta
+function alignCycle(round){
+ if(round<=cycle)return
+ // A suspended tab must not generate a history of unplayed takes.
+ if(round>cycle+1){guided.delete(cycle);cycle=round-1}
+ usedGuide=guided.has(cycle)
+ finish()
+}
+function tick(){
+ if(!playing||!clock)return
+ const {beat,round}=clock.read()
+ alignCycle(round)
+ if(round<cycle){raf=requestAnimationFrame(tick);return}
+ if(beat<0){
+  if(counting)put('prompt','Count-in '+Math.max(1,countBeats+Math.floor(beat/countUnit)+1)+' / '+countBeats)
+  raf=requestAnimationFrame(tick);return
+ }
+ if(counting){counting=false;started=true;feedback()}
+ runningSince??=performance.now()
+ position=Math.max(position,beat)
+ usedGuide=guided.has(cycle)
  const end=passage.length
  if(position>=end){
   // Allow the final attack its full window without stretching loop tempo.
@@ -1154,26 +1200,15 @@ function tick(now){
   finish();return
  }
  seek()
- const pulse=passage.pulse(position)
- if(pulse.at!==click){
-  click=pulse.at
-  const samples=localSamples()
-  if(samples&&position>=preloadAt){
-   preloadAt=position+3
-   audio.grand.warm(audio.ctx,samples.filter(n=>n.at>=position&&n.at<position+12),audio.settings.layers)
-  }
-  if($('metro').checked)audio.playMetronomeClick(pulse.accent)
+ const samples=localSamples()
+ if(samples&&position>=preloadAt){
+  preloadAt=position+3
+  audio.grand.warm(audio.ctx,samples.filter(n=>n.at>=position&&n.at<position+12),audio.settings.layers)
  }
  for(const n of take.notes){
   if(n.at>position)break
   if(!n.sounded){
    n.sounded=true
-   if(mode==='listen'&&n.off>position){
-    const duration=(plan.time(n.off)-plan.time(position))*60/tempoBpm()
-    const balance=audio.settings[n.hand]/100
-    if(!midi.sendNote(n.midi,duration,n.velocity*balance*audio.settings.master/100))
-      audio.playListenNote(n.midi,duration,n.velocity,balance)
-   }
    for(const id of n.ids)layout.noteElements.get(id)?.classList.add('playing')
   }
   if(!n.ended&&position>=(mode==='listen'?n.off:n.at+n.len)){
@@ -1182,22 +1217,18 @@ function tick(now){
   }
  }
  if(mode==='along'){
-  while(guideIndex<guideNotes.length&&guideNotes[guideIndex].at<=position){
-   const n=guideNotes[guideIndex++],remaining=n.off-position
-   if(remaining>0&&+$('guideVolume').value){
-    usedGuide=true
-    audio.playNote(n.midi,remaining*60/tempoBpm(),n.velocity,audio.settings[n.hand]/100,false,true)
-   }
-  }
   const upcoming=take.upcoming(position)
   if(upcoming!==take.next)highlight(upcoming)
  }
  raf=requestAnimationFrame(tick)
 }
-function inputBeat(timestamp){
+function inputBeat(timestamp,midiInput=true){
+ if(!clock)return position
  const now=performance.now()
  const at=timestamp>0&&timestamp<=now+1&&now-timestamp<1000?timestamp:now
- return position+(at-last)*tempoBpm()/60000
+ const {round,beat}=clock.read(at,midiInput)
+ alignCycle(round)
+ return beat+(round-cycle)*passage.length
 }
 function press(midi,touch=false,velocity,timestamp){
  if(touch&&assessing&&playing)return
@@ -1206,8 +1237,9 @@ function press(midi,touch=false,velocity,timestamp){
  if(!k)return
  if(touch)previewKey(midi)
  k.classList.add('down')
- if(!playing||preparing||counting||mode==='listen'||(mode==='along'&&!started))return
- const beat=mode==='along'?inputBeat(timestamp):position
+ if(!playing||preparing||mode==='listen'||(mode==='along'&&!clock))return
+ const beat=mode==='along'?inputBeat(timestamp,!touch):position
+ if(mode==='along'&&beat < -playWindowMs*tempoBpm()/60000-1e-8)return
  if(mode==='along'){
   liftRecorded(midi,beat)
   const event={midi,at:beat,velocity:velocity??.72}
@@ -1229,7 +1261,7 @@ function liftRecorded(key,beat){
  if(event){event.end=beat;held.delete(key)}
 }
 function release(midi,timestamp){
- if(held.has(midi))liftRecorded(midi,inputBeat(timestamp))
+ if(held.has(midi))liftRecorded(midi,inputBeat(timestamp,timestamp!=null))
  keys.get(midi)?.classList.remove('down','wrong')}
 for(let i=21,w=0;i<=108;i++){
  const name=midiToPitch(i),black=name.includes('#')
@@ -1244,9 +1276,12 @@ for(let i=21,w=0;i<=108;i++){
 }
 let lastPort
 const midi=new MidiEngine({onSustain:(down,t)=>{
- if(playing&&assessing&&started&&!counting&&!preparing)pedal.record(inputBeat(t),down)
-},onNoteOn:(n,v,t)=>press(n,false,v,t),onNoteOff:(n,t)=>{
- if(assessing&&playing&&!counting&&!preparing)capture.lift(n,inputBeat(t))
+ if(playing&&assessing&&clock&&!preparing){
+  const beat=inputBeat(t)
+  if(beat>=-playWindowMs*tempoBpm()/60000)pedal.record(beat,down)
+ }
+},onNoteOn:(n,v,t)=>{if(!audio.calibrate?.(t))press(n,false,v,t)},onNoteOff:(n,t)=>{
+ if(assessing&&playing&&clock&&!preparing)capture.lift(n,inputBeat(t))
  release(n,t)
 },onStatusChange:s=>{
  const pick=$('midiInput')

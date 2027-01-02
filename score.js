@@ -48,10 +48,10 @@ export function readScore(xml){
      signatures.some(sig=>sig!==signatures[0]||!/^([1-9]\d?)\/(1|2|4|8|16|32|64)$/.test(sig)))
    throw Error('Unsupported or conflicting time signatures in bar '+(i+1)+'.')
   current=signatures[0]||current
-  const size=lengthOf(current)
+  let size=lengthOf(current)
   const m={at:elapsed,timeSignature:current,size,rh:[],lh:[],page,bar,keySignature,clefs:{...active},changes:carry};measures.push(m)
   elapsed+=size
-  let pos=0,last=0
+  let pos=0,last=0,forwardEnd=0
   for(const n of bar.children){
    const tag=n.localName
    if(tag==='attributes'){
@@ -85,7 +85,7 @@ export function readScore(xml){
    }
    const duration=Number(text(n,'duration')||0)/div
    if(tag==='backup'){pos-=duration;continue}
-   if(tag==='forward'){pos+=duration;continue}
+   if(tag==='forward'){pos+=duration;forwardEnd=Math.max(forwardEnd,pos);continue}
    if(tag!=='note'||n.querySelector('grace'))continue
    const beat=n.querySelector('chord')?last:pos
    if(!n.querySelector('chord')){last=pos;pos+=duration}
@@ -136,6 +136,20 @@ export function readScore(xml){
    }
    if(ev.start)ties.set(key,{attack:a,last:ev,at:a.at,len:a.len,hand:a.hand});else ties.delete(key)
   }
+  // Use the furthest written endpoint across voices, including explicit silence.
+  if(!i){
+   const ends=hands.filter(h=>m[h].length).map(h=>Math.max(...m[h].map(e=>e.beat+e.duration)))
+   const span=Math.max(forwardEnd,...ends)
+   const explicit=bar.getAttribute('implicit')==='yes'||bar.getAttribute('number')==='0'
+   const consistent=ends.length&&ends.every(end=>close(end,span))
+   if(span>0&&span<size-.001&&attacks.length&&(explicit||
+      (consistent&&bar.nextElementSibling?.localName==='measure'&&bar.getAttribute('implicit')!=='no'))){
+    if(!explicit)issues.push({i,msg:'Short opening treated as a pickup. Check the original for missing notes or rests.'})
+    elapsed=span
+    m.pickup=true
+    size=m.size=span
+   }
+  }
   // A courtesy change at the final barline takes effect at the next downbeat.
   carry=m.changes.filter(c=>c.beat>=size).map(c=>({...c,beat:0}))
   m.changes=m.changes.filter(c=>c.beat<size)
@@ -147,7 +161,7 @@ export function readScore(xml){
    if(!close(end,size)||m[h].some(e=>e.beat<-.001))issues.push({i,msg:(h==='rh'?'Upper':'Lower')+' staff spans '+Number(end.toFixed(3))+' of '+size+' beats'})
   }
  }
- const {timeSignature,size}=measures[0]
+ const {timeSignature}=measures[0],size=lengthOf(timeSignature)
  const meters=[...new Set(measures.map(m=>m.timeSignature))]
  applyOctaves(measures,size,octaveMarks)
  if(!attacks.length)throw Error('This score has no playable notes.')

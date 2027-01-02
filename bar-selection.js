@@ -39,7 +39,7 @@ export function selection(score,bars){
  const timeline=bars.map(index=>{
   const at=cursor
   cursor+=edge(index+1)-edge(index)
-  return {at,index,timeSignature:score.measures?.[index]?.timeSignature||score.timeSignature}
+  return {at,index,size:cursor-at,pickup:score.measures?.[index]?.pickup,timeSignature:score.measures?.[index]?.timeSignature||score.timeSignature}
  })
  const current=beat=>timeline[barAt(timeline,beat)]
  const pulse=beat=>pulseAt(current(beat),beat)
