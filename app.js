@@ -1,4 +1,4 @@
-import {transport,outputTime} from './timing.js'
+import {transport,outputTime,leadIn} from './timing.js'
 import {award,goal,initialise,setupAwards} from './achievements.js'
 import {rankIcon} from './rank-icon.js'
 import {setupPlanner} from './planner.js'
@@ -819,7 +819,11 @@ function reset(continuous=false){
  capture=new KeyCapture()
  if(assessing)eventMap=new Map(a.notes.map(e=>[e.id,e]))
  $('guidePanel').hidden=$('leadLabel').hidden=mode!=='along'
- take=new Take(passage.notes($('hand').value));position=0;focusBar=-1;finishAt=0
+ // Listen repeats the same scheduled performance, including pedal and articulation.
+ if(continuous===true&&mode==='listen'){
+  for(const n of take.notes){n.sounded=false;n.ended=false}
+ }else take=new Take(passage.notes($('hand').value))
+ position=0;focusBar=-1;finishAt=0
  for(const el of layout.noteElements.values())el.classList.remove('hit','playing')
  // Guide notes never enter the player's Take or MIDI input.
  const hand=guideHand($('guide').value,$('hand').value)
@@ -882,9 +886,9 @@ async function start(looping=false){
   if(listen)for(const n of take.notes)if(n.off>position)n.sounded=false
  }
  if(mode==='wait'){started=true;runningSince=performance.now();feedback();return}
- const [beats,unit]=a.measures[chosen[0]].timeSignature.split('/').map(Number)
- countBeats=mode==='along'&&!started&&!looping&&$('lead').checked?beats:0
- countUnit=4/unit
+ const {count,unit}=leadIn(a.measures[chosen[0]])
+ countBeats=mode==='along'&&!started&&!looping&&$('lead').checked?count:0
+ countUnit=unit
  counting=!!countBeats
  cycle=0
  const listen=mode==='listen',ctx=audio.ctx
@@ -1183,7 +1187,7 @@ function tick(){
  alignCycle(round)
  if(round<cycle){raf=requestAnimationFrame(tick);return}
  if(beat<0){
-  if(counting)put('prompt','Count-in '+Math.max(1,countBeats+Math.floor(beat/countUnit)+1)+' / '+countBeats)
+  if(counting)put('prompt','Count-in '+Math.max(1,Math.floor(countBeats+beat/countUnit)+1)+' / '+Math.ceil(countBeats))
   raf=requestAnimationFrame(tick);return
  }
  if(counting){counting=false;started=true;feedback()}
@@ -1211,7 +1215,8 @@ function tick(){
    n.sounded=true
    for(const id of n.ids)layout.noteElements.get(id)?.classList.add('playing')
   }
-  if(!n.ended&&position>=(mode==='listen'?n.off:n.at+n.len)){
+  const releaseAt=mode==='listen'?(n.off??n.at+n.len):n.at+n.len
+  if(!n.ended&&position>=releaseAt){
    n.ended=true
    for(const id of n.ids)layout.noteElements.get(id)?.classList.remove('playing')
   }

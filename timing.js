@@ -8,6 +8,15 @@ export function outputTime(ctx,stamp,settings,now=performance.now()){
  return audible-(settings.avMs||0)/1000
 }
 
+// Count from the missing part of the bar. A fractional pickup enters
+// between clicks, so retain the fractional duration on the audio clock.
+export function leadIn(measure){
+ const [beats,denominator]=measure.timeSignature.split('/').map(Number)
+ const unit=4/denominator
+ const count=measure.pickup?beats-measure.size/unit:beats
+ return {count:count>0?count:beats,unit}
+}
+
 export function transport({ctx,settings,bpm,passage,notes,plan,offset=0,count=0,unit=1,loop,emit}){
  const seconds=60/bpm
  const time=b=>(plan?plan.time(b):b)*seconds
@@ -22,7 +31,9 @@ export function transport({ctx,settings,bpm,passage,notes,plan,offset=0,count=0,
   const step=4/Number(m.timeSignature.split('/')[1])
   const end=Math.min(passage.length,m.at+m.size)
   if(!(end>b&&step>0))throw Error('Invalid measure duration')
-  for(let j=0;m.at+j*step<end-1e-7;j++)events.push({at:time(m.at+j*step),accent:j===0&&!m.pickup})
+  // Anchor pickup pulses to the following downbeat, even on repeats.
+  const first=m.pickup?end-Math.floor(m.size/step+1e-7)*step:m.at
+  for(let j=0;first+j*step<end-1e-7;j++)events.push({at:time(Math.max(m.at,first+j*step)),accent:j===0&&!m.pickup})
   b=end
  }
  for(const note of notes)events.push({at:time(note.at),off:time(note.off),note})

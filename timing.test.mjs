@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {onset,outputTime,transport} from './timing.js'
+import {leadIn,onset,outputTime,transport} from './timing.js'
 const near=(x,y)=>assert.ok(Math.abs(x-y)<1e-6,x+' vs '+y)
 const settings={autoLatency:true,avMs:0,midiMs:0}
 function run(options={}){
@@ -9,6 +9,25 @@ function run(options={}){
  const clock=transport({ctx,settings,bpm:110,passage,notes:[],emit:(...args)=>events.push(args),...options})
  return {ctx,clock,events}
 }
+test('Pickup lead-ins preserve the beat grid through the next downbeat',()=>{
+ for(const [timeSignature,size,count,unit] of [['4/4',1,3,1],['4/4',.5,3.5,1],['4/4',1.5,2.5,1],['6/8',1,4,.5]]){
+  const pickup={at:0,pickup:true,size,timeSignature}
+  const full={at:size,timeSignature,size:parseInt(timeSignature)*unit}
+  assert.deepEqual(leadIn(pickup),{count,unit})
+  assert.deepEqual(leadIn(full),{count:parseInt(timeSignature),unit})
+  const passage={length:size+full.size,current:b=>b<size?pickup:full}
+  const {clock,ctx,events}=run({passage,bpm:120,...leadIn(pickup),notes:[{at:0,off:size}]})
+  for(;ctx.currentTime<clock.origin+size*.5+.02;ctx.currentTime+=.025)clock.pump()
+  const clicks=events.filter(([e])=>!e.note)
+  assert.equal(clicks.filter(([e])=>e.count).length,Math.ceil(count))
+  assert.equal(clicks.length,parseInt(timeSignature)+1)
+  clicks.forEach(([e,t],i)=>{
+   near(t,10.06+i*unit*.5)
+   assert.equal(e.accent,i===0||i===clicks.length-1)
+  })
+  near(events.find(([e])=>e.note)[1],10.06+count*unit*.5)
+ }
+})
 test('Audio timestamp maps to output without counting hardware delay twice',()=>{
  const ctx={currentTime:2,baseLatency:.02,outputLatency:.1}
  near(outputTime(ctx,995,settings,1000),1.875)

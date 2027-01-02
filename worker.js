@@ -1,5 +1,5 @@
 // Bump the release when any offline asset changes.
-const release='rhythm-clock-1'
+const release='rhythm-clock-2'
 const root=self.registration.scope
 const prefix='pa-offline-'+root
 const cacheName=prefix+release

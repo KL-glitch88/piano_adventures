@@ -35,6 +35,13 @@ test('Chrome count-in, pickup, calibration, loop continuity and sample decoding'
       return [counting,!!take.notes[0].hit,take.wrong]
      },
      get cycle(){return cycle},
+     glow(){
+      if(position<1.45||position>1.75)return null
+      const lit=n=>n.ids.some(id=>layout.noteElements.get(id)?.classList.contains('playing'))
+      return {cycle,first:take.notes.filter(n=>n.at===0&&lit(n)).length,
+       second:take.notes.filter(n=>n.at===1&&lit(n)).length,
+       releases:take.notes.every(n=>Number.isFinite(n.off))}
+     },
      get clock(){return clock},
      audio,readScore,stop
     }`})
@@ -56,6 +63,10 @@ test('Chrome count-in, pickup, calibration, loop continuity and sample decoding'
   await page.selectOption('#mode','listen')
   await page.click('#play')
   await page.waitForFunction(()=>attacks.some(([guide,time])=>!guide&&Number.isFinite(time)))
+  for(const cycle of [0,1,2]){
+   const sample=await page.waitForFunction(i=>probe.cycle===i&&probe.glow(),cycle)
+   assert.deepEqual(await sample.jsonValue(),{cycle,first:0,second:2,releases:true})
+  }
   await page.click('#play')
   await page.click('#sound')
   await page.click('.timing summary')
